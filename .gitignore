@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Sanal ortam
+.venv/
+
+# Ortam değişkenleri (şifreler burada olacak)
+.env
+
+# Araç önbellekleri
+.pytest_cache/
+.ruff_cache/
+
+# Editör ve işletim sistemi dosyaları
+.vscode/
+Thumbs.db
+desktop.ini
+
+# Kişisel veriler: fotoğraflar asla repoya girmez
+data/raw/
