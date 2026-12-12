@@ -12,6 +12,7 @@ Requirements: Python 3.11+, Docker Desktop.
 python -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -e ".[dev]"
+pre-commit install
 
 # 2. Configuration
 copy .env.example .env   # then set your own password in .env
