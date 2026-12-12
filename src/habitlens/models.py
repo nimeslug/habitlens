@@ -84,6 +84,9 @@ class Day(Base):
     __tablename__ = "days"
     __table_args__ = (
         CheckConstraint("tracking IN ('tracked', 'untracked', 'pending')", name="tracking_valid"),
+        CheckConstraint(
+            "written_total IS NULL OR written_total BETWEEN 0 AND 12", name="written_total_range"
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -91,6 +94,7 @@ class Day(Base):
     date: Mapped[dt.date] = mapped_column(Date, unique=True)
     tracking: Mapped[str] = mapped_column(String(16), server_default="pending")
     untracked_reason: Mapped[str | None] = mapped_column(String(128))
+    written_total: Mapped[int | None]  # kağıttaki Total Points (yazılmadıysa boş)
 
     month: Mapped[Month] = relationship(back_populates="days")
 

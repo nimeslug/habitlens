@@ -149,3 +149,43 @@ def parse_sheet_csv(text: str, year: int, month: int) -> MonthSheet:
         rows.append(row)
 
     return MonthSheet(year, month, rows, days, sleep, note)
+
+
+@dataclass
+class TotalMismatch:
+    day: int
+    written: int
+    done: int
+    uncertain: int
+
+
+def find_total_mismatches(sheet: MonthSheet) -> list[TotalMismatch]:
+    """Kağıttaki Total Points ile X sayısı uyuşmayan günler.
+
+    Emin olunmayan (?) hücreler yüzünden X sayısı bir aralıktır: en az "done" kadar,
+    en çok "done + uncertain" kadar. Yazılı toplam bu aralığın dışındaysa uyuşmazlık vardır.
+    """
+    mismatches = []
+    for day, data in sorted(sheet.days.items()):
+        if data.tracking != "tracked" or data.written_total is None:
+            continue
+        marks = [row.marks.get(day) for row in sheet.rows]
+        done, uncertain = marks.count("done"), marks.count("uncertain")
+        if not done <= data.written_total <= done + uncertain:
+            mismatches.append(TotalMismatch(day, data.written_total, done, uncertain))
+    return mismatches
+
+
+def make_template(year: int, month: int) -> str:
+    """Bir ay için boş CSV şablonu: 12 satır, total, sleep ve note."""
+    n_days = month_layout(year, month).n_days
+    empty_days = [""] * n_days
+    out = io.StringIO()
+    writer = csv.writer(out, lineterminator="\n")
+    writer.writerow(["row", "label", *range(1, n_days + 1)])
+    for row_number in range(1, 13):
+        writer.writerow([row_number, "", *empty_days])
+    writer.writerow(["total", "", *empty_days])
+    writer.writerow(["sleep", "", *empty_days])
+    writer.writerow(["note", ""])
+    return out.getvalue()

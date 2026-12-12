@@ -2,7 +2,14 @@ from pathlib import Path
 
 import pytest
 
-from habitlens.domain.sheet_csv import SheetFormatError, month_from_filename, parse_sheet_csv
+from habitlens.domain.sheet_csv import (
+    SheetFormatError,
+    TotalMismatch,
+    find_total_mismatches,
+    make_template,
+    month_from_filename,
+    parse_sheet_csv,
+)
 from habitlens.domain.sleep import SleepReading
 
 
@@ -83,3 +90,24 @@ def test_month_comes_from_the_file_name():
     assert month_from_filename(Path("data/private/sheets/2026-02.csv")) == (2026, 2)
     with pytest.raises(SheetFormatError):
         month_from_filename(Path("subat.csv"))
+
+
+def test_total_points_mismatch_is_found():
+    text = make_csv(
+        28, {"1,Workout": {1: "x", 2: "x"}, "2,Coffee": {1: "x"}, "total,": {1: "2", 2: "3"}}
+    )
+    assert find_total_mismatches(parse_sheet_csv(text, 2026, 2)) == [
+        TotalMismatch(day=2, written=3, done=1, uncertain=0)
+    ]
+
+
+def test_uncertain_cells_can_explain_the_total():
+    # 1 kesin X + 1 emin değil: toplam 1 de 2 de olabilir
+    text = make_csv(28, {"1,Workout": {1: "x"}, "2,Coffee": {1: "?"}, "total,": {1: "2"}})
+    assert find_total_mismatches(parse_sheet_csv(text, 2026, 2)) == []
+
+
+def test_template_is_a_valid_empty_sheet():
+    sheet = parse_sheet_csv(make_template(2026, 2), 2026, 2)
+    assert sheet.rows == []
+    assert {day.tracking for day in sheet.days.values()} == {"pending"}
