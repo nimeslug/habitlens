@@ -3,8 +3,9 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from habitlens.domain.sleep import SleepReading
 from habitlens.label_resolver import resolve_label
-from habitlens.models import Cell, Day, Month, SheetRow
+from habitlens.models import Cell, Day, Month, SheetRow, SleepRecord
 
 MARKS = ("done", "not_done", "uncertain")
 
@@ -38,3 +39,13 @@ def set_cell(session: Session, row: SheetRow, day: Day, mark: str) -> Cell:
         cell.mark = mark
     session.flush()
     return cell
+
+
+def record_sleep(session: Session, day: Day, reading: SleepReading) -> SleepRecord:
+    """Bir günün uykusunu yazar. Kayıt zaten varsa günceller (çift kayıt olmaz)."""
+    record = day.sleep or SleepRecord(day=day)
+    record.hours = reading.hours
+    record.below_chart = reading.below_chart
+    session.add(record)
+    session.flush()
+    return record

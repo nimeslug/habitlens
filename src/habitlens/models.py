@@ -94,6 +94,10 @@ class Day(Base):
 
     month: Mapped[Month] = relationship(back_populates="days")
 
+    sleep: Mapped["SleepRecord | None"] = relationship(
+        back_populates="day", cascade="all, delete-orphan"
+    )
+
 
 class ProtocolDefinition(Base):
     """Kağıttaki bir satırın anlamı: alışkanlıklar üzerinde bir CNF formülü.
@@ -210,3 +214,31 @@ class Cell(Base):
 
     row: Mapped[SheetRow] = relationship(back_populates="cells")
     day: Mapped[Day] = relationship()
+
+
+class SleepRecord(Base):
+    """Bir günün kağıdına yazılan uyku: (gün - 1) -> gün gecesi.
+
+    Grafik 5-10 saat arasını gösterir. En alt çizginin altındaki nokta "5 saatten az"
+    demektir: o zaman hours boş, below_chart True olur (sansürlü veri).
+    """
+
+    __tablename__ = "sleep_records"
+    __table_args__ = (
+        CheckConstraint(
+            "(below_chart AND hours IS NULL) OR (NOT below_chart AND hours BETWEEN 5 AND 10)",
+            name="hours_or_below_chart",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    day_id: Mapped[int] = mapped_column(ForeignKey("days.id", ondelete="CASCADE"), unique=True)
+    hours: Mapped[float | None]
+    below_chart: Mapped[bool] = mapped_column(server_default=text("false"))
+
+    day: Mapped[Day] = relationship(back_populates="sleep")
+
+    @property
+    def night_start(self) -> dt.date:
+        """Uykuya yatılan gün."""
+        return self.day.date - dt.timedelta(days=1)
