@@ -3,8 +3,6 @@
 A multimodal system that reads paper habit-tracker sheets from photos,
 analyzes them statistically, and makes them queryable through an AI agent.
 
-> Status: 🚧 Early setup — v1 in progress
-
 ## Getting started
 
 Requirements: Python 3.11+, Docker Desktop.
@@ -21,7 +19,10 @@ copy .env.example .env   # then set your own password in .env
 # 3. Database (PostgreSQL 17 + pgvector)
 docker compose up -d
 
-# 4. Tests
+# 4. Database schema
+alembic upgrade head
+
+# 5. Tests
 pytest                       # all tests (needs the database)
 pytest -m "not integration"  # unit tests only
 ```
