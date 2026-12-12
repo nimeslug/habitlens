@@ -3,6 +3,7 @@
 from logging.config import fileConfig
 
 from alembic import context
+from sqlalchemy import Connection
 
 from habitlens.config import get_settings
 from habitlens.db import create_db_engine
@@ -24,13 +25,23 @@ def run_migrations_offline() -> None:
         context.run_migrations()
 
 
+def _run_with(connection: Connection) -> None:
+    context.configure(connection=connection, target_metadata=target_metadata)
+    with context.begin_transaction():
+        context.run_migrations()
+
+
 def run_migrations_online() -> None:
     """Veritabanına bağlanıp migration'ları uygular."""
+    # Testler kendi bağlantılarını verir (tests/conftest.py); o zaman onu kullan.
+    connection = config.attributes.get("connection")
+    if connection is not None:
+        _run_with(connection)
+        return
+
     engine = create_db_engine(get_settings())
     with engine.connect() as connection:
-        context.configure(connection=connection, target_metadata=target_metadata)
-        with context.begin_transaction():
-            context.run_migrations()
+        _run_with(connection)
 
 
 if context.is_offline_mode():
