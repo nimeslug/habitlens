@@ -12,8 +12,11 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+from habitlens.domain.cnf import Clauses
 
 # Kısıtlara (unique, foreign key...) tutarlı isimler verir; migration'ların
 # her bilgisayarda aynı sonucu üretmesi için gerekli.
@@ -86,3 +89,55 @@ class Day(Base):
     untracked_reason: Mapped[str | None] = mapped_column(String(128))
 
     month: Mapped[Month] = relationship(back_populates="days")
+
+
+class ProtocolDefinition(Base):
+    """Kağıttaki bir satırın anlamı: alışkanlıklar üzerinde bir CNF formülü.
+
+    Ör. "(HT) Coffee Care" = (herbal_tea VEYA coffee) VE care.
+    Eşikli tanımlarda hedef de tutulur: "Over 2 liters of water" = water > 2.
+    """
+
+    __tablename__ = "protocol_definitions"
+    __table_args__ = (
+        CheckConstraint(
+            "(target_op IS NULL) = (target_value IS NULL)", name="target_op_and_value_together"
+        ),
+        CheckConstraint("target_op IS NULL OR target_op IN ('<', '>')", name="target_op_valid"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    slug: Mapped[str] = mapped_column(String(64), unique=True)
+    name: Mapped[str] = mapped_column(String(128))
+    target_op: Mapped[str | None] = mapped_column(String(1))
+    target_value: Mapped[float | None]
+    needs_confirmation: Mapped[bool] = mapped_column(server_default=text("false"))
+    created_at: Mapped[dt.datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+    terms: Mapped[list["DefinitionTerm"]] = relationship(
+        back_populates="definition", cascade="all, delete-orphan"
+    )
+
+    def clauses(self) -> Clauses:
+        """Terimleri CNF biçimine çevirir: [{"herbal_tea", "coffee"}, {"care"}]."""
+        grouped: dict[int, set[str]] = {}
+        for term in self.terms:
+            grouped.setdefault(term.clause_no, set()).add(term.habit.slug)
+        return [grouped[number] for number in sorted(grouped)]
+
+
+class DefinitionTerm(Base):
+    """CNF'nin bir terimi. Aynı clause_no'daki terimler VEYA, farklı clause_no'lar VE."""
+
+    __tablename__ = "definition_terms"
+
+    definition_id: Mapped[int] = mapped_column(
+        ForeignKey("protocol_definitions.id", ondelete="CASCADE"), primary_key=True
+    )
+    habit_id: Mapped[int] = mapped_column(ForeignKey("habits.id"), primary_key=True)
+    clause_no: Mapped[int] = mapped_column(primary_key=True)
+
+    definition: Mapped[ProtocolDefinition] = relationship(back_populates="terms")
+    habit: Mapped[Habit] = relationship()
