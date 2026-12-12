@@ -1,0 +1,5 @@
+# Satır sonlarını repoda her zaman LF olarak tut
+* text=auto
+
+# Alembic'ten gelen şablon; dil istatistiğinde sayılmasın
+migrations/script.py.mako linguist-vendored
