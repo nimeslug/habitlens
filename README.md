@@ -1,5 +1,7 @@
 # HabitLens
 
+[![CI](https://github.com/nimeslug/habitlens/actions/workflows/ci.yml/badge.svg)](https://github.com/nimeslug/habitlens/actions/workflows/ci.yml)
+
 A multimodal system that reads paper habit-tracker sheets from photos,
 analyzes them statistically, and makes them queryable through an AI agent.
 
