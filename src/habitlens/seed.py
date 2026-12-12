@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, ValidationError, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -141,7 +141,12 @@ def main() -> None:
     parser.add_argument("path", type=Path, help="YAML dosyasının yolu")
     args = parser.parse_args()
 
-    data = load_reference_file(args.path)
+    try:
+        data = load_reference_file(args.path)
+    except FileNotFoundError:
+        raise SystemExit(f"Dosya bulunamadı: {args.path}") from None
+    except ValidationError as error:
+        raise SystemExit(f"Dosya geçersiz: {args.path}\n{error}") from None
     engine = create_db_engine(get_settings())
     with Session(engine) as session, session.begin():
         report = seed_reference(session, data)
