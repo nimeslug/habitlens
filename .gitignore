@@ -18,5 +18,6 @@ __pycache__/
 Thumbs.db
 desktop.ini
 
-# Kişisel veriler: fotoğraflar asla repoya girmez
+# Kişisel veriler: repoya asla girmez
 data/raw/
+data/private/

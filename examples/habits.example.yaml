@@ -1,0 +1,35 @@
+# Örnek referans dosyası. Kendi alışkanlıkların için bunu kopyala:
+#   data/private/habits.yaml  (bu klasör git'e girmez)
+#
+# terms bir CNF formülüdür: dış liste VE, iç listeler VEYA.
+#   [[herbal_tea, coffee], [care]]  =  (herbal_tea VEYA coffee) VE care
+
+habits:
+  - {slug: exercise, name: Exercise}
+  - {slug: reading_book, name: Reading (book)}
+  - {slug: reading_other, name: Reading (something else)}
+  - {slug: coffee, name: Coffee}
+  - {slug: herbal_tea, name: Herbal Tea}
+  - {slug: care, name: Care}
+  - {slug: water, name: Water}
+  - {slug: screen_time, name: Screen time}
+
+definitions:
+  # Tek alışkanlık
+  - {slug: exercise, name: Exercise, terms: [[exercise]]}
+  - {slug: reading_book, name: Reading Book, terms: [[reading_book]]}
+  - {slug: coffee, name: Coffee, terms: [[coffee]]}
+  - {slug: care, name: Care, terms: [[care]]}
+
+  # VEYA: ikisinden biri yeterli
+  - {slug: reading_book_or_sth, name: Reading Book/STH, terms: [[reading_book, reading_other]]}
+
+  # VE + VEYA
+  - slug: ht_coffee_care
+    name: (HT) Coffee Care
+    terms: [[herbal_tea, coffee], [care]]
+
+  # Eşikli tanımlar: aynı alışkanlık, farklı hedef
+  - {slug: water_gt_1l, name: Over 1 L water, terms: [[water]], target: [">", 1]}
+  - {slug: water_gt_2l, name: Over 2 L water, terms: [[water]], target: [">", 2]}
+  - {slug: screen_lt_5h, name: Under 5 hrs screen time, terms: [[screen_time]], target: ["<", 5]}
