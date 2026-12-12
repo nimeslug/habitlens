@@ -3,3 +3,6 @@
 
 # Alembic'ten gelen şablon; dil istatistiğinde sayılmasın
 migrations/script.py.mako linguist-vendored
+
+# SQL varsayılan olarak "data" sayılıp dil istatistiğine girmiyor; analizlerimiz gerçek kod
+*.sql linguist-detectable=true

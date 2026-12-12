@@ -62,7 +62,7 @@ def import_sheet(session: Session, sheet: MonthSheet) -> ImportReport:
         row = existing_rows.get(row_data.row_number)
         if row is None:
             row = add_row(session, month, row_data.row_number, row_data.label)
-        elif row.raw_label != row_data.label:
+        elif row.raw_label != row_data.label or row.definition is None:
             row.raw_label = row_data.label
             row.definition = resolve_label(session, row_data.label).definition
         if row.definition is None:

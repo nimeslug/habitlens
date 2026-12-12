@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 from habitlens.domain.sheet_csv import parse_sheet_csv
 from habitlens.import_sheet import import_sheet
 from habitlens.models import Cell, Month
-from habitlens.seed import load_reference_file, seed_reference
+from habitlens.seed import DefinitionIn, HabitIn, load_reference_file, seed_reference
 from tests.test_sheet_csv import make_csv
 
 pytestmark = pytest.mark.integration
@@ -64,3 +64,17 @@ def test_importing_twice_does_not_duplicate(seeded):
     assert not second.month_created
     assert seeded.scalar(select(func.count()).select_from(Month)) == 1
     assert seeded.scalar(select(func.count()).select_from(Cell)) == 6
+
+
+def test_reimport_links_rows_that_were_unknown_before(seeded):
+    sheet = parse_sheet_csv(FEBRUARY, 2026, 2)
+    import_sheet(seeded, sheet)
+
+    # Sonradan "Juggling" için bir tanım eklendi (habits.yaml güncellendi gibi)
+    data = load_reference_file(EXAMPLE)
+    data.habits.append(HabitIn(slug="juggling", name="Juggling"))
+    data.definitions.append(DefinitionIn(slug="juggling", name="Juggling", terms=[["juggling"]]))
+    seed_reference(seeded, data)
+
+    report = import_sheet(seeded, sheet)
+    assert report.unresolved == []
