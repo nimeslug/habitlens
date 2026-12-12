@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from habitlens.config import Settings, get_settings
 from habitlens.db import create_db_engine
+from habitlens.views import apply_views
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -51,6 +52,7 @@ def engine() -> Iterator[Engine]:
         alembic_cfg = Config(str(ROOT / "alembic.ini"))
         alembic_cfg.attributes["connection"] = conn
         command.upgrade(alembic_cfg, "head")
+        apply_views(conn)
     yield engine
     engine.dispose()
 
