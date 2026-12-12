@@ -17,7 +17,8 @@ from pydantic import BaseModel, ValidationError, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from habitlens.models import DefinitionTerm, Habit, ProtocolDefinition
+from habitlens.domain.labels import normalize_label
+from habitlens.models import DefinitionTerm, Habit, LabelAlias, ProtocolDefinition
 
 # --------------------------------------------------------------------------- #
 # Dosya biçimi (pydantic ile doğrulanır)
@@ -35,6 +36,10 @@ class DefinitionIn(BaseModel):
     terms: list[list[str]]  # CNF: dış liste VE, iç listeler VEYA
     target: tuple[Literal["<", ">"], float] | None = None
     needs_confirmation: bool = False
+    aliases: list[str] = []  # kağıttaki farklı yazımlar; tanımın adı kendiliğinden eklenir
+
+    def normalized_aliases(self) -> set[str]:
+        return {normalize_label(label) for label in [self.name, *self.aliases]}
 
 
 class ReferenceData(BaseModel):
@@ -52,6 +57,19 @@ class ReferenceData(BaseModel):
                             f"'{definition.slug}' tanımı bilinmeyen bir alışkanlık kullanıyor: "
                             f"'{slug}'"
                         )
+        return self
+
+    @model_validator(mode="after")
+    def aliases_are_unique(self) -> "ReferenceData":
+        owner: dict[str, str] = {}
+        for definition in self.definitions:
+            for alias in definition.normalized_aliases():
+                if alias in owner and owner[alias] != definition.slug:
+                    raise ValueError(
+                        f"'{alias}' etiketi iki tanımda birden var: "
+                        f"'{owner[alias]}' ve '{definition.slug}'"
+                    )
+                owner[alias] = definition.slug
         return self
 
 
@@ -96,6 +114,7 @@ def seed_reference(session: Session, data: ReferenceData) -> SeedReport:
         wanted_terms = {
             (slug, clause_no) for clause_no, clause in enumerate(item.terms) for slug in clause
         }
+        wanted_aliases = item.normalized_aliases()
 
         definition = definitions.get(item.slug)
         if definition is None:
@@ -111,6 +130,7 @@ def seed_reference(session: Session, data: ReferenceData) -> SeedReport:
                 or definition.target_value != target_value
                 or definition.needs_confirmation != item.needs_confirmation
                 or current_terms != wanted_terms
+                or {a.alias for a in definition.aliases} != wanted_aliases
             )
             if changed:
                 report.updated += 1
@@ -124,11 +144,13 @@ def seed_reference(session: Session, data: ReferenceData) -> SeedReport:
             definition.needs_confirmation = item.needs_confirmation
             # Eski terimleri önce sil; aynı anahtarla yeniden eklenebilsinler
             definition.terms.clear()
+            definition.aliases.clear()
             session.flush()
             definition.terms = [
                 DefinitionTerm(habit=habits[slug], clause_no=clause_no)
                 for slug, clause_no in sorted(wanted_terms)
             ]
+            definition.aliases = [LabelAlias(alias=alias) for alias in sorted(wanted_aliases)]
     session.flush()
     return report
 

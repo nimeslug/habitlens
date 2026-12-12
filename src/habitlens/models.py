@@ -120,6 +120,10 @@ class ProtocolDefinition(Base):
         back_populates="definition", cascade="all, delete-orphan"
     )
 
+    aliases: Mapped[list["LabelAlias"]] = relationship(
+        back_populates="definition", cascade="all, delete-orphan"
+    )
+
     def clauses(self) -> Clauses:
         """Terimleri CNF biçimine çevirir: [{"herbal_tea", "coffee"}, {"care"}]."""
         grouped: dict[int, set[str]] = {}
@@ -141,3 +145,20 @@ class DefinitionTerm(Base):
 
     definition: Mapped[ProtocolDefinition] = relationship(back_populates="terms")
     habit: Mapped[Habit] = relationship()
+
+
+class LabelAlias(Base):
+    """Kağıttaki bir etiketin normalleştirilmiş yazımı ve bağlı olduğu tanım.
+
+    Ör. "workout" ve "exercise" -> exercise tanımı.
+    """
+
+    __tablename__ = "label_aliases"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    alias: Mapped[str] = mapped_column(String(128), unique=True)
+    definition_id: Mapped[int] = mapped_column(
+        ForeignKey("protocol_definitions.id", ondelete="CASCADE"), index=True
+    )
+
+    definition: Mapped[ProtocolDefinition] = relationship(back_populates="aliases")

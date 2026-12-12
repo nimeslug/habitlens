@@ -3,6 +3,9 @@
 #
 # terms bir CNF formülüdür: dış liste VE, iç listeler VEYA.
 #   [[herbal_tea, coffee], [care]]  =  (herbal_tea VEYA coffee) VE care
+#
+# aliases: kağıtta aynı satırın farklı yazımları. Tanımın adı (name) kendiliğinden eklenir.
+# Yazımlar normalleştirilerek saklanır; büyük-küçük harf, boşluk, "*)" gibi farklar önemsizdir.
 
 habits:
   - {slug: exercise, name: Exercise}
@@ -16,8 +19,8 @@ habits:
 
 definitions:
   # Tek alışkanlık
-  - {slug: exercise, name: Exercise, terms: [[exercise]]}
-  - {slug: reading_book, name: Reading Book, terms: [[reading_book]]}
+  - {slug: exercise, name: Exercise, terms: [[exercise]], aliases: [Workout]}
+  - {slug: reading_book, name: Reading Book, terms: [[reading_book]], aliases: [Book]}
   - {slug: coffee, name: Coffee, terms: [[coffee]]}
   - {slug: care, name: Care, terms: [[care]]}
 
@@ -32,4 +35,8 @@ definitions:
   # Eşikli tanımlar: aynı alışkanlık, farklı hedef
   - {slug: water_gt_1l, name: Over 1 L water, terms: [[water]], target: [">", 1]}
   - {slug: water_gt_2l, name: Over 2 L water, terms: [[water]], target: [">", 2]}
-  - {slug: screen_lt_5h, name: Under 5 hrs screen time, terms: [[screen_time]], target: ["<", 5]}
+  - slug: screen_lt_5h
+    name: Under 5 hrs screen time
+    terms: [[screen_time]]
+    target: ["<", 5]
+    aliases: [Under 5 hours of screen time, Under 5 hrs of ST]
