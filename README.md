@@ -25,7 +25,10 @@ docker compose up -d
 # 4. Database schema
 alembic upgrade head
 
-# 5. Tests
+# 5. Reference data: copy the example to data/private/ and edit it for your own habits
+python -m habitlens.seed examples/habits.example.yaml
+
+# 6. Tests
 pytest                       # all tests (needs the database)
 pytest -m "not integration"  # unit tests only
 ```
