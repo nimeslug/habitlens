@@ -67,6 +67,10 @@ class Month(Base):
         back_populates="month", cascade="all, delete-orphan", order_by="Day.date"
     )
 
+    rows: Mapped[list["SheetRow"]] = relationship(
+        back_populates="month", cascade="all, delete-orphan", order_by="SheetRow.row_number"
+    )
+
 
 class Day(Base):
     """Bir ayın bir günü.
@@ -162,3 +166,47 @@ class LabelAlias(Base):
     )
 
     definition: Mapped[ProtocolDefinition] = relationship(back_populates="aliases")
+
+
+class SheetRow(Base):
+    """Bir ayın kağıdındaki bir satır: elle yazılmış etiket ve anlamı (tanım)."""
+
+    __tablename__ = "sheet_rows"
+    __table_args__ = (
+        UniqueConstraint("month_id", "row_number"),
+        UniqueConstraint("month_id", "definition_id"),
+        CheckConstraint("row_number BETWEEN 1 AND 12", name="row_number_range"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # month_id için ayrı index gerekmiyor: (month_id, row_number) unique index'i
+    # month_id ile başladığı için "bu ayın satırları" sorgusunu zaten hızlandırıyor.
+    month_id: Mapped[int] = mapped_column(ForeignKey("months.id", ondelete="CASCADE"))
+    row_number: Mapped[int]
+    raw_label: Mapped[str] = mapped_column(String(128))
+    # None = etiket henüz bir tanıma bağlanmadı; kullanıcı onayı bekliyor
+    definition_id: Mapped[int | None] = mapped_column(ForeignKey("protocol_definitions.id"))
+    # "Bu ay bu satırı takip etmedim": False ise boş hücreler "yapılmadı" değil "bilgi yok"
+    tracked: Mapped[bool] = mapped_column(server_default=text("true"))
+
+    month: Mapped[Month] = relationship(back_populates="rows")
+    definition: Mapped[ProtocolDefinition | None] = relationship()
+    cells: Mapped[list["Cell"]] = relationship(back_populates="row", cascade="all, delete-orphan")
+
+
+class Cell(Base):
+    """Kağıttaki bir hücre: bir satırın bir günündeki işaret."""
+
+    __tablename__ = "cells"
+    __table_args__ = (
+        UniqueConstraint("row_id", "day_id"),
+        CheckConstraint("mark IN ('done', 'not_done', 'uncertain')", name="mark_valid"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    row_id: Mapped[int] = mapped_column(ForeignKey("sheet_rows.id", ondelete="CASCADE"))
+    day_id: Mapped[int] = mapped_column(ForeignKey("days.id", ondelete="CASCADE"), index=True)
+    mark: Mapped[str] = mapped_column(String(16))
+
+    row: Mapped[SheetRow] = relationship(back_populates="cells")
+    day: Mapped[Day] = relationship()
