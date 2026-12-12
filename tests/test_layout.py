@@ -18,3 +18,10 @@ def test_december_2026_uses_all_31_columns():
 
 def test_leap_year_february_has_29_days():
     assert month_layout(2028, 2).n_days == 29
+
+
+def test_dates_lists_every_day_of_the_month():
+    dates = month_layout(2026, 2).dates()
+    assert len(dates) == 28
+    assert dates[0].isoformat() == "2026-02-01"
+    assert dates[-1].isoformat() == "2026-02-28"

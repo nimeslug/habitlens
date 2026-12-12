@@ -20,6 +20,10 @@ class MonthLayout:
     def date(self, day: int) -> dt.date:
         return dt.date(self.year, self.month, day)
 
+    def dates(self) -> list[dt.date]:
+        """Ayın tüm günleri, 1'den son güne."""
+        return [self.date(day) for day in range(1, self.n_days + 1)]
+
     def expected_header(self) -> list[str]:
         """31 sütunluk beklenen gün kısaltmaları; kullanılmayan sütunlar '-'."""
         header = []
