@@ -13,5 +13,7 @@ def test_database_url_is_built_from_parts_and_escapes_password():
 
 
 def test_password_is_hidden_when_url_is_printed():
-    settings = Settings(postgres_user="u", postgres_password="secret", postgres_db="d", _env_file=None)
+    settings = Settings(
+        postgres_user="u", postgres_password="secret", postgres_db="d", _env_file=None
+    )
     assert "secret" not in str(settings.database_url)
