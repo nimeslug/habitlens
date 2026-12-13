@@ -39,7 +39,7 @@ class GridError(ValueError):
     """Izgara çizgileri beklenen sayıda bulunamadı."""
 
 
-def _binarize(image: np.ndarray) -> np.ndarray:
+def binarize(image: np.ndarray) -> np.ndarray:
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
     return cv2.adaptiveThreshold(
         gray, 255, cv2.ADAPTIVE_THRESH_MEAN_C, cv2.THRESH_BINARY_INV, 25, 10
@@ -116,7 +116,7 @@ class SleepGrid:
 
 
 def dashboard_grid(image: np.ndarray) -> DashboardGrid:
-    binary = _binarize(image)
+    binary = binarize(image)
     xs = _line_positions(binary, vertical=True)
     ys = _line_positions(binary, vertical=False)
     _check("Alışkanlık tablosu dikey", xs, COLUMN_LINES)
@@ -127,7 +127,7 @@ def dashboard_grid(image: np.ndarray) -> DashboardGrid:
 def sleep_grid(image: np.ndarray) -> SleepGrid:
     # Alttaki pay şeridini (5 saatin altı) çizgi aramasına katmıyoruz:
     # orada el yazısı not var ve tablonun parçası değil.
-    binary = _binarize(image[: SLEEP_SIZE[1]])
+    binary = binarize(image[: SLEEP_SIZE[1]])
     xs = _line_positions(binary, vertical=True)
     ys = _line_positions(binary, vertical=False)
     _check("Uyku tablosu dikey", xs, COLUMN_LINES)
