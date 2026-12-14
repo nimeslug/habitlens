@@ -23,7 +23,12 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from habitlens.domain.sheet_csv import MonthSheet, month_from_filename, parse_sheet_csv
+from habitlens.domain.sheet_csv import (
+    MonthSheet,
+    SheetFormatError,
+    month_from_filename,
+    parse_sheet_csv,
+)
 from habitlens.domain.sleep import SleepReading
 from habitlens.vision.grid import DashboardGrid, GridError, dashboard_grid, sleep_grid
 from habitlens.vision.marks import CellReading, read_marks
@@ -210,7 +215,11 @@ def main() -> int:
             print(f"\n{month}: düzleştirilmiş fotoğraf yok, atlandı")
             continue
         year, month_number = month_from_filename(sheet_path)
-        sheet = parse_sheet_csv(sheet_path.read_text(encoding="utf-8-sig"), year, month_number)
+        try:
+            sheet = parse_sheet_csv(sheet_path.read_text(encoding="utf-8-sig"), year, month_number)
+        except SheetFormatError as error:
+            print(f"\n{month}: CSV okunamadı: {error}")
+            continue
         n_days = len(sheet.days)
 
         dashboard, sleep_image = load_image(dashboard_path), load_image(sleep_path)
