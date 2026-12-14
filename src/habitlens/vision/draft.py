@@ -1,7 +1,9 @@
 """Fotoğraftan, elle aktarımla aynı biçimde bir CSV taslağı üretir.
 
 Okuyucu X'leri ve uyku noktalarını okur; satır etiketlerini (el yazısı) okuyamaz,
-onları elle aktarılmış en yakın önceki aydan önerir. Taslak bir insan tarafından
+onları elle aktarılmış en yakın önceki aydan önerir. Önerilen etiketlerin başında
+"?" vardır (ör. "?Workout"): CSV okuyucu bu işaretler kaldırılmadan dosyayı kabul
+etmez, böylece kontrol edilmemiş bir etiket yüklenemez. Taslak bir insan tarafından
 kontrol edilip düzeltildikten sonra data/private/sheets/ klasörüne taşınır ve
 mevcut içe aktarma komutuyla yüklenir:
 
@@ -34,7 +36,7 @@ from habitlens.vision.rectify import RectifyError, load_image, rectify, save_ima
 from habitlens.vision.sleep_chart import SleepDot, draw_dots, read_sleep
 
 SYMBOLS = {mark: symbol for symbol, mark in MARK_SYMBOLS.items()}  # done -> "x", ...
-MISSING_LABEL = "???"  # X'i olan ama etiketi önerilemeyen satır
+UNVERIFIED = "?"  # önerilen etiketin başına; tek başına: X'i olan ama etiketi bilinmeyen satır
 
 RAW_DIR = Path("data/raw")
 SHEETS_DIR = Path("data/private/sheets")
@@ -87,13 +89,21 @@ def build_draft(
     for row in range(1, PROTOCOL_ROWS + 1):
         cells = [marks.get((row, day), "") for day in range(1, n_days + 1)]
         label = labels.get(row, "")
-        if not label and any(cells):
-            label = MISSING_LABEL  # etiketsiz satır içe aktarılmaz; X'ler kaybolmasın
+        if label or any(cells):  # etiketsiz ve X'siz satır kağıtta kullanılmamıştır
+            label = UNVERIFIED + label
         writer.writerow([row, label, *cells])
     writer.writerow(["total", "", *([""] * n_days)])
     writer.writerow(["sleep", "", *(sleep.get(day, "") for day in range(1, n_days + 1))])
     writer.writerow(["note", ""])
     return out.getvalue()
+
+
+def print_rows(labels: dict[int, str], readings: list[CellReading]) -> None:
+    """Her satırın etiketi ve X sayısı: kağıtla satır satır karşılaştırmak için."""
+    for row, label in labels.items():
+        done = sum(r.row == row and r.mark == "done" for r in readings)
+        if label or done:
+            print(f"  {row:>2} {label or '(etiket yok)':<32} {done:>2} X")
 
 
 def _make(month_text: str) -> None:
@@ -128,10 +138,11 @@ def _make(month_text: str) -> None:
     )
     save_image(DRAFTS_DIR / f"{name}.png", overlay)
 
+    print(f"{name}: taslak -> {draft_path}")
+    print_rows({row: labels.get(row, "") for row in range(1, PROTOCOL_ROWS + 1)}, readings)
     done = sum(r.mark == "done" for r in readings)
     uncertain = [(r.row, r.day) for r in readings if r.mark == "uncertain"]
     missing_sleep = [day for day in range(1, n_days + 1) if day not in {d.day for d in dots}]
-    print(f"{name}: taslak -> {draft_path}")
     print(f"  {done} X, {len(uncertain)} belirsiz hücre {uncertain or ''}")
     print(f"  {len(dots)} uyku kaydı; noktası bulunamayan günler: {missing_sleep or 'yok'}")
     if source:
@@ -150,11 +161,14 @@ def _check(month_text: str) -> None:
     except SheetFormatError as error:
         raise SystemExit(f"{path.name}: {error}") from None
 
+    readings = [
+        CellReading(row.row_number, day, 0.0, mark)
+        for row in sheet.rows
+        for day, mark in row.marks.items()
+    ]
+    print_rows({row.row_number: row.label for row in sheet.rows}, readings)
     problems = 0
     for row in sheet.rows:
-        if row.label == MISSING_LABEL:
-            print(f"  ! {row.row_number}. satırın etiketi yok")
-            problems += 1
         for day, mark in sorted(row.marks.items()):
             if mark == "uncertain":
                 print(f"  ! {row.row_number}. satır ({row.label}), {day}. gün belirsiz (?)")

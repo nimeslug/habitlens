@@ -1,8 +1,8 @@
 import pytest
 
-from habitlens.domain.sheet_csv import parse_sheet_csv
+from habitlens.domain.sheet_csv import SheetFormatError, parse_sheet_csv
 from habitlens.domain.sleep import SleepReading
-from habitlens.vision.draft import MISSING_LABEL, build_draft, previous_labels, round_to_half
+from habitlens.vision.draft import build_draft, previous_labels, round_to_half
 from habitlens.vision.marks import CellReading
 from habitlens.vision.sleep_chart import SleepDot
 from tests.test_sheet_csv import make_csv
@@ -19,7 +19,7 @@ def reading(row, day, mark):
     return CellReading(row, day, 0.0, mark)
 
 
-def test_draft_is_a_valid_sheet_with_the_readings():
+def test_draft_labels_must_be_verified_before_it_is_a_valid_sheet():
     readings = [
         reading(1, 1, "done"),
         reading(1, 2, "uncertain"),
@@ -30,12 +30,22 @@ def test_draft_is_a_valid_sheet_with_the_readings():
         SleepDot(1, 0, 0, SleepReading(hours=7.9)),
         SleepDot(2, 0, 0, SleepReading(hours=None, below_chart=True)),
     ]
+    text = build_draft(2026, 2, readings, dots, labels={1: "Workout", 3: "Reading"})
 
-    text = build_draft(2026, 2, readings, dots, labels={1: "Workout", 3: "Coffee"})
-    sheet = parse_sheet_csv(text, 2026, 2)  # elle aktarım formatıyla aynı olmalı
+    # Önerilen etiketler "?" ile başlıyor; kontrol edilmeden okunamaz.
+    with pytest.raises(SheetFormatError, match="satır 1, 2, 3"):
+        parse_sheet_csv(text, 2026, 2)
+
+    # İnceleyen kişi etiketleri kağıtla karşılaştırıp onaylar.
+    verified = (
+        text.replace("\n1,?Workout,", "\n1,Workout,")
+        .replace("\n2,?,", "\n2,Coffee,")
+        .replace("\n3,?Reading,", "\n3,Reading,")
+    )
+    sheet = parse_sheet_csv(verified, 2026, 2)  # artık elle aktarımla aynı biçimde
 
     labels = {row.row_number: row.label for row in sheet.rows}
-    assert labels == {1: "Workout", 2: MISSING_LABEL, 3: "Coffee"}
+    assert labels == {1: "Workout", 2: "Coffee", 3: "Reading"}
     workout = sheet.rows[0]
     assert (workout.marks[1], workout.marks[2]) == ("done", "uncertain")
     assert sheet.sleep == {1: SleepReading(hours=8.0), 2: SleepReading(None, below_chart=True)}

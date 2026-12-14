@@ -10,6 +10,8 @@ Dosya adı ayı belirler: 2026-02.csv. Biçim kağıdın kendisine benzer:
     note,Discipline. Never give up.
 
 * Hücre: x = yapıldı, boş = yapılmadı, ? = emin değilim
+* Etiket "?" ile başlıyorsa doğrulanmamış bir öneridir (ör. fotoğraftan üretilen taslak);
+  dosya ancak bu işaretler kaldırılınca okunur.
 * total: kağıttaki Total Points. "?" yazılan gün takip edilmemiş sayılır (ör. seyahat).
 * sleep: saat (7.5 ya da 7,5) veya grafiğin altı için <5. Boş = kayıt yok.
 * Hiçbir bilgi olmayan gün (X yok, toplam yok, uyku yok) "henüz gelmedi" (pending) sayılır.
@@ -104,6 +106,13 @@ def parse_sheet_csv(text: str, year: int, month: int) -> MonthSheet:
                 raw_rows.append((int(kind), label, values))
         else:
             raise SheetFormatError(f"{line_no}. satır anlaşılamadı: ilk hücre {line[0]!r}")
+
+        unverified = [str(row_number) for row_number, label, _ in raw_rows if label.startswith("?")]
+    if unverified:
+        raise SheetFormatError(
+            f"Doğrulanmamış etiket, satır {', '.join(unverified)}: "
+            "kağıtla karşılaştır, sonra baştaki '?' işaretini kaldır"
+        )
 
     # Uyku
     sleep: dict[int, SleepReading] = {}

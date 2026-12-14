@@ -80,6 +80,12 @@ def test_unknown_symbol_reports_where_it_is():
         parse_sheet_csv(text, 2026, 2)
 
 
+def test_unverified_labels_are_rejected_all_at_once():
+    text = make_csv(28, {"1,?Workout": {1: "x"}, "2,Coffee": {}, "3,?": {2: "x"}})
+    with pytest.raises(SheetFormatError, match=r"Doğrulanmamış etiket, satır 1, 3"):
+        parse_sheet_csv(text, 2026, 2)
+
+
 def test_untracked_day_cannot_have_marks():
     text = make_csv(28, {"1,Workout": {3: "x"}, "total,": {3: "?"}})
     with pytest.raises(SheetFormatError, match="takip edilmemiş"):
