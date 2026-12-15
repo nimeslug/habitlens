@@ -54,3 +54,27 @@ jobs:
 
       - name: Run tests
         run: pytest
+
+  docker:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v5
+
+      - name: Create .env from the example
+        run: cp .env.example .env
+
+      - name: Build and start database and API
+        run: docker compose up -d --build
+
+      - name: API answers
+        run: curl --fail --retry 20 --retry-delay 3 --retry-all-errors http://localhost:8000/health
+
+      - name: Show logs
+        if: failure()
+        run: docker compose logs
+
+      - name: Stop
+        if: always()
+        run: docker compose down -v
