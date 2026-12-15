@@ -89,6 +89,7 @@ def test_review_and_accept(client, paths):
     assert march == [
         {
             "definition": "exercise",
+            "name": "Exercise",
             "done": 16,
             "uncertain": 0,
             "tracked_days": 31,

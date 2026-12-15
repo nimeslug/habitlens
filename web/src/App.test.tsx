@@ -55,6 +55,7 @@ test('opens a month and shows completion rates', async () => {
     '/api/months/2026/2/completion': [
       {
         definition: 'coffee',
+        name: 'Coffee',
         done: 28,
         uncertain: 0,
         tracked_days: 28,
@@ -63,6 +64,7 @@ test('opens a month and shows completion rates', async () => {
       },
       {
         definition: 'exercise',
+        name: 'Exercise',
         done: 14,
         uncertain: 2,
         tracked_days: 28,
@@ -76,6 +78,7 @@ test('opens a month and shows completion rates', async () => {
   fireEvent.click(await screen.findByText('Şubat 2026'))
 
   expect(await screen.findByRole('heading', { name: 'Şubat 2026' })).toBeDefined()
+  expect(screen.getByText('Coffee')).toBeDefined() // kod değil, okunaklı ad
   expect(screen.getByText('28/28')).toBeDefined()
   expect(screen.getByText('100%')).toBeDefined()
   expect(screen.getByText('50%–57%')).toBeDefined() // emin olunmayan 2 gün: aralık

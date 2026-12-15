@@ -9,7 +9,8 @@ export interface MonthSummary {
 }
 
 export interface Completion {
-  definition: string
+  definition: string // tanımın kodu (slug)
+  name: string // okunaklı adı
   done: number
   uncertain: number
   tracked_days: number

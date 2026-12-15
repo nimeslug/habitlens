@@ -140,6 +140,7 @@ function CompletionTable({ rows }: { rows: Completion[] }) {
         {rows.map((r) => (
           <tr key={r.definition}>
             <td>{r.definition}</td>
+            <td>{r.name}</td>
             <td>
               {r.done}/{r.tracked_days}
             </td>

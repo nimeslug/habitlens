@@ -34,7 +34,8 @@ class MonthSummary(BaseModel):
 
 
 class Completion(BaseModel):
-    definition: str
+    definition: str  # tanımın kodu (slug), ör. "water_gt_2l"
+    name: str  # okunaklı adı, ör. "Over 2 L water"
     done: int
     uncertain: int
     tracked_days: int
@@ -82,9 +83,12 @@ def month_completion(year: int, month: int, session: SessionDep) -> list[Complet
         raise HTTPException(status_code=404, detail=f"{year}-{month:02d} yüklenmemiş")
     rows = session.execute(
         text(
-            "SELECT definition, done, uncertain, tracked_days, rate_min, rate_max "
-            "FROM monthly_completion WHERE year = :year AND month = :month "
-            "ORDER BY definition"
+            "SELECT c.definition, d.name, c.done, c.uncertain, c.tracked_days, "
+            "c.rate_min, c.rate_max "
+            "FROM monthly_completion c "
+            "JOIN protocol_definitions d ON d.slug = c.definition "
+            "WHERE c.year = :year AND c.month = :month "
+            "ORDER BY d.name"
         ),
         {"year": year, "month": month},
     ).mappings()

@@ -51,6 +51,7 @@ def test_month_completion(client, february):
     assert response.json() == [
         {
             "definition": "coffee",
+            "name": "Coffee",
             "done": 2,
             "uncertain": 0,
             "tracked_days": 2,
@@ -59,6 +60,7 @@ def test_month_completion(client, february):
         },
         {
             "definition": "exercise",
+            "name": "Exercise",
             "done": 1,
             "uncertain": 1,
             "tracked_days": 2,
