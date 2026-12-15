@@ -8,10 +8,27 @@ export interface MonthSummary {
   pending_days: number
 }
 
-export async function fetchMonths(): Promise<MonthSummary[]> {
-  const response = await fetch('/api/months')
+export interface Completion {
+  definition: string
+  done: number
+  uncertain: number
+  tracked_days: number
+  rate_min: number
+  rate_max: number
+}
+
+async function getJson<T>(path: string): Promise<T> {
+  const response = await fetch(`/api${path}`)
   if (!response.ok) {
     throw new Error(`API hatası: ${response.status}`)
   }
-  return (await response.json()) as MonthSummary[]
+  return (await response.json()) as T
+}
+
+export function fetchMonths(): Promise<MonthSummary[]> {
+  return getJson('/months')
+}
+
+export function fetchCompletion(year: number, month: number): Promise<Completion[]> {
+  return getJson(`/months/${year}/${month}/completion`)
 }

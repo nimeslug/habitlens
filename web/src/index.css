@@ -31,3 +31,43 @@ td:first-child {
 [role='alert'] {
   color: #cf222e;
 }
+
+
+button.link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: #0969da;
+  font: inherit;
+  cursor: pointer;
+}
+
+button.link:hover {
+  text-decoration: underline;
+}
+
+.bar {
+  display: inline-flex;
+  width: 120px;
+  height: 0.6rem;
+  margin-right: 0.5rem;
+  background: #eaeef2;
+  border-radius: 3px;
+  overflow: hidden;
+  vertical-align: middle;
+}
+
+.bar .fill {
+  background: #2da44e;
+}
+
+/* Emin olunmayan kısım: yapılmış da olabilir, yapılmamış da */
+.bar .maybe {
+  background: #aceebb;
+}
+
+/* Yüzde metni sabit genişlikte: çubuklar alt alta hizalı dursun */
+.pct {
+  display: inline-block;
+  width: 6.5em;
+}
