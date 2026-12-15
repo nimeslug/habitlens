@@ -25,7 +25,7 @@ dev = [
     "pytest>=8",
     "ruff>=0.5",
     "pre-commit>=4",
-    "httpx>=0.27",
+    "httpx2>=2.18",  # FastAPI TestClient'ın altındaki HTTP istemcisi
 ]
 
 [tool.setuptools.packages.find]
