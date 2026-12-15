@@ -5,10 +5,13 @@ from fastapi.testclient import TestClient
 from habitlens.api import app
 from habitlens.api_drafts import get_paths
 from habitlens.deps import get_session
+from habitlens.domain.sheet_csv import parse_sheet_csv
+from habitlens.import_sheet import import_sheet
 from habitlens.seed import load_reference_file, seed_reference
 from habitlens.vision.draft import DataPaths
 from habitlens.vision.rectify import save_image
 from tests.test_draft import make_photo
+from tests.test_sheet_csv import make_csv
 from tests.test_views import EXAMPLE
 
 pytestmark = pytest.mark.integration
@@ -35,10 +38,12 @@ def test_photos_are_listed_with_their_status(client, paths):
     save_image(paths.photo(2026, 4), make_photo())
     paths.sheets.mkdir(parents=True)
     paths.sheet(2026, 4).write_text("", encoding="utf-8")
+    paths.sheet(2026, 5).write_text("", encoding="utf-8")  # fotoğrafı kaybolmuş bir ay
 
     assert client.get("/drafts").json() == [
-        {"year": 2026, "month": 3, "status": "new"},
-        {"year": 2026, "month": 4, "status": "loaded"},
+        {"year": 2026, "month": 3, "status": "new", "photo": True},
+        {"year": 2026, "month": 4, "status": "loaded", "photo": True},
+        {"year": 2026, "month": 5, "status": "loaded", "photo": False},
     ]
 
 
@@ -101,3 +106,46 @@ def test_draft_with_errors_is_not_accepted(client, paths):
     assert response.status_code == 422
     assert "Doğrulanmamış etiket" in response.json()["detail"][0]
     assert not paths.sheet(2026, 3).exists()
+
+
+# --- Yüklenmiş bir ayı yeniden açmak ------------------------------------------
+
+MARCH = make_csv(31, {"1,Workout": {1: "x"}, "total,": {1: "1"}})
+
+
+def test_reopen_a_loaded_month_from_its_csv(client, paths):
+    paths.sheets.mkdir(parents=True)
+    paths.sheet(2026, 3).write_text(MARCH, encoding="utf-8")
+
+    response = client.post("/drafts/2026/3/reopen")
+
+    assert response.status_code == 201
+    view = response.json()
+    assert view["table"]["rows"][0]["label"] == "Workout"  # CSV'deki hali, okuyucununki değil
+    assert view["check"]["errors"] == []
+    assert view["image"] is True  # fotoğraf var: okuyucunun görseli yeniden üretildi
+    assert client.get("/drafts").json()[0]["status"] == "draft"
+    assert client.post("/drafts/2026/3/reopen").status_code == 409  # zaten açık
+
+    table = view["table"]
+    table["rows"][0]["cells"][1] = "x"  # düzeltme: 2. gün de yapılmış
+    table["totals"][1] = "1"
+    client.put("/drafts/2026/3", json=table)
+    assert client.post("/drafts/2026/3/accept").status_code == 200
+
+    assert ",x,x," in paths.sheet(2026, 3).read_text(encoding="utf-8")  # CSV güncellendi
+
+
+def test_reopen_from_the_database_when_the_csv_is_lost(client, session, paths):
+    import_sheet(session, parse_sheet_csv(MARCH, 2026, 3))  # sadece veritabanında
+    paths.photo(2026, 3).unlink()  # fotoğrafı da yok
+
+    view = client.post("/drafts/2026/3/reopen").json()
+
+    assert view["table"]["rows"][0]["cells"][0] == "x"
+    assert view["table"]["totals"][0] == "1"
+    assert view["image"] is False
+
+
+def test_reopen_unknown_month_is_404(client):
+    assert client.post("/drafts/2026/6/reopen").status_code == 404

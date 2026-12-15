@@ -159,7 +159,8 @@ button.cell.mark-q {
   color: #cf222e;
 }
 
-.check .warning {
+.check .warning,
+p.warning {
   color: #9a6700;
 }
 

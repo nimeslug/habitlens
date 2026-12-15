@@ -9,11 +9,14 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
+from sqlalchemy import select
 
 from habitlens.config import get_settings
 from habitlens.deps import SessionDep
 from habitlens.domain.sheet_csv import SheetFormatError, month_from_filename, parse_sheet_csv
+from habitlens.export_sheet import MonthNotFound, export_sheet
 from habitlens.import_sheet import import_sheet
+from habitlens.models import Month
 from habitlens.vision.draft import (
     DataPaths,
     DraftCheck,
@@ -21,6 +24,7 @@ from habitlens.vision.draft import (
     DraftTable,
     check_draft,
     create_draft,
+    reopen_draft,
     table_from_csv,
     table_to_csv,
 )
@@ -41,12 +45,14 @@ class PhotoStatus:
     year: int
     month: int
     status: str  # "new": sadece fotoğraf, "draft": inceleniyor, "loaded": yüklenmiş
+    photo: bool  # fotoğrafı var mı (yüklenmiş bir ayın fotoğrafı kaybolmuş olabilir)
 
 
 @dataclass
 class DraftView:
     table: DraftTable
     check: DraftCheck
+    image: bool  # okuyucunun görseli var mı
 
 
 @dataclass
@@ -64,26 +70,42 @@ def _read(paths: DataPaths, year: int, month: int) -> str:
     return path.read_text(encoding="utf-8-sig")
 
 
-def _view(text: str, year: int, month: int) -> DraftView:
-    return DraftView(table_from_csv(text, year, month), check_draft(text, year, month))
+def _view(paths: DataPaths, text: str, year: int, month: int) -> DraftView:
+    return DraftView(
+        table_from_csv(text, year, month),
+        check_draft(text, year, month),
+        image=paths.overlay(year, month).exists(),
+    )
+
+
+def _months_in(folder, pattern: str) -> set[tuple[int, int]]:
+    found = set()
+    for path in folder.glob(pattern):
+        try:
+            found.add(month_from_filename(path))
+        except SheetFormatError:
+            continue  # YYYY-MM biçiminde olmayan dosyalar
+    return found
 
 
 @router.get("")
-def list_photos(paths: PathsDep) -> list[PhotoStatus]:
-    """Fotoğrafı olan aylar ve her birinin inceleme durumu."""
+def list_photos(paths: PathsDep, session: SessionDep) -> list[PhotoStatus]:
+    """Fotoğrafı ya da kaydı olan her ay ve inceleme durumu."""
+    photos = _months_in(paths.raw, "*.jpg")
+    drafts = _months_in(paths.drafts, "*.csv")
+    sheets = _months_in(paths.sheets, "*.csv")
+    loaded = {(y, m) for y, m in session.execute(select(Month.year, Month.month))}
+
     result = []
-    for photo in sorted(paths.raw.glob("*.jpg")):
-        try:
-            year, month = month_from_filename(photo)
-        except SheetFormatError:
-            continue  # YYYY-MM.jpg biçiminde olmayan dosyalar
-        if paths.sheet(year, month).exists():
-            status = "loaded"
-        elif paths.draft(year, month).exists():
+    for year, month in sorted(photos | drafts | sheets | loaded):
+        key = (year, month)
+        if key in drafts:
             status = "draft"
+        elif key in sheets or key in loaded:
+            status = "loaded"
         else:
             status = "new"
-        result.append(PhotoStatus(year, month, status))
+        result.append(PhotoStatus(year, month, status, photo=key in photos))
     return result
 
 
@@ -96,12 +118,34 @@ def make_draft(year: int, month: int, paths: PathsDep) -> DraftView:
         raise HTTPException(status_code=409, detail=str(error)) from None
     except ValueError as error:  # RectifyError, GridError: fotoğraf okunamadı
         raise HTTPException(status_code=422, detail=str(error)) from None
-    return _view(_read(paths, year, month), year, month)
+    return _view(paths, _read(paths, year, month), year, month)
+
+
+@router.post("/{year}/{month}/reopen", status_code=201)
+def reopen(year: int, month: int, paths: PathsDep, session: SessionDep) -> DraftView:
+    """Yüklenmiş bir ayı yeniden incelemeye açar.
+
+    Kaynak, onaylanmış CSV dosyası; dosya kaybolduysa veritabanındaki kayıt.
+    Onaylanınca veritabanı ve CSV güncellenir.
+    """
+    sheet = paths.sheet(year, month)
+    if sheet.exists():
+        text = sheet.read_text(encoding="utf-8-sig")
+    else:
+        try:
+            text = export_sheet(session, year, month)
+        except MonthNotFound as error:
+            raise HTTPException(status_code=404, detail=str(error)) from None
+    try:
+        reopen_draft(paths, year, month, text)
+    except DraftError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from None
+    return _view(paths, text, year, month)
 
 
 @router.get("/{year}/{month}")
 def get_draft(year: int, month: int, paths: PathsDep) -> DraftView:
-    return _view(_read(paths, year, month), year, month)
+    return _view(paths, _read(paths, year, month), year, month)
 
 
 @router.put("/{year}/{month}")
@@ -112,7 +156,7 @@ def save_draft(year: int, month: int, table: DraftTable, paths: PathsDep) -> Dra
         raise HTTPException(status_code=422, detail="Tablonun ayı adresle uyuşmuyor")
     text = table_to_csv(table)
     paths.draft(year, month).write_text(text, encoding="utf-8")
-    return _view(text, year, month)
+    return _view(paths, text, year, month)
 
 
 @router.get("/{year}/{month}/image")

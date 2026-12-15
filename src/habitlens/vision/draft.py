@@ -196,6 +196,29 @@ class DraftResult:
     labels_from: str | None
 
 
+@dataclass
+class _PhotoReading:
+    readings: list[CellReading]
+    dots: list[SleepDot]
+    overlay: np.ndarray  # okuyucunun gördükleri: X'ler yeşil kutuda, noktalar kırmızı dairede
+
+
+def _read_photo(paths: DataPaths, year: int, month: int) -> _PhotoReading:
+    """Fotoğrafı okur. RectifyError / GridError: fotoğraf okunamadı."""
+    tables = rectify(load_image(paths.photo(year, month)))
+    d_grid, s_grid = dashboard_grid(tables.dashboard), sleep_grid(tables.sleep)
+    n_days = month_layout(year, month).n_days
+    readings = read_marks(tables.dashboard, d_grid, n_days)
+    dots = read_sleep(tables.sleep, s_grid, n_days)
+    overlay = np.vstack(
+        [
+            np.pad(draw_marks(tables.dashboard, d_grid, readings), ((0, 0), (0, 20), (0, 0))),
+            draw_dots(tables.sleep, dots),
+        ]
+    )
+    return _PhotoReading(readings, dots, overlay)
+
+
 def create_draft(paths: DataPaths, year: int, month: int) -> DraftResult:
     """Fotoğrafı okuyup taslağı ve yanına okuyucunun gördüklerini gösteren görseli yazar.
 
@@ -208,24 +231,34 @@ def create_draft(paths: DataPaths, year: int, month: int) -> DraftResult:
     if not paths.photo(year, month).exists():
         raise DraftError(f"Fotoğraf yok: {paths.photo(year, month)}")
 
-    tables = rectify(load_image(paths.photo(year, month)))
-    d_grid, s_grid = dashboard_grid(tables.dashboard), sleep_grid(tables.sleep)
-    n_days = month_layout(year, month).n_days
-    readings = read_marks(tables.dashboard, d_grid, n_days)
-    dots = read_sleep(tables.sleep, s_grid, n_days)
+    photo = _read_photo(paths, year, month)
     labels_from, labels = previous_labels(paths.sheets, year, month)
 
     paths.drafts.mkdir(parents=True, exist_ok=True)
-    text = build_draft(year, month, readings, dots, labels)
+    text = build_draft(year, month, photo.readings, photo.dots, labels)
     paths.draft(year, month).write_text(text, encoding="utf-8")
-    overlay = np.vstack(
-        [
-            np.pad(draw_marks(tables.dashboard, d_grid, readings), ((0, 0), (0, 20), (0, 0))),
-            draw_dots(tables.sleep, dots),
-        ]
-    )
-    save_image(paths.overlay(year, month), overlay)
-    return DraftResult(readings, dots, labels, labels_from)
+    save_image(paths.overlay(year, month), photo.overlay)
+    return DraftResult(photo.readings, photo.dots, labels, labels_from)
+
+
+def reopen_draft(paths: DataPaths, year: int, month: int, text: str) -> bool:
+    """Yüklenmiş bir ayı (CSV metniyle) yeniden incelemeye açar.
+
+    Fotoğraf varsa okuyucunun görseli de yeniden üretilir; True döner.
+    Fotoğraf yoksa ya da okunamıyorsa taslak yine açılır, görsel olmaz; False döner.
+    """
+    if paths.draft(year, month).exists():
+        raise DraftError("Bu ayın zaten açık bir taslağı var.")
+    paths.drafts.mkdir(parents=True, exist_ok=True)
+    paths.draft(year, month).write_text(text, encoding="utf-8")
+    if not paths.photo(year, month).exists():
+        return False
+    try:
+        photo = _read_photo(paths, year, month)
+    except ValueError:  # RectifyError, GridError
+        return False
+    save_image(paths.overlay(year, month), photo.overlay)
+    return True
 
 
 # --- Kontrol -----------------------------------------------------------------

@@ -50,6 +50,7 @@ const TABLE: DraftTable = {
 const DRAFT: DraftView = {
   table: TABLE,
   check: { errors: ['Doğrulanmamış etiket, satır 1'], warnings: [] },
+  image: true,
 }
 
 async function openPhotos() {
@@ -61,8 +62,8 @@ test('lists photos and makes a draft from a new one', async () => {
   const calls = mockApi({
     'GET /api/months': [],
     'GET /api/drafts': [
-      { year: 2026, month: 2, status: 'new' },
-      { year: 2026, month: 7, status: 'loaded' },
+      { year: 2026, month: 2, status: 'new', photo: true },
+      { year: 2026, month: 7, status: 'loaded', photo: true },
     ],
     'POST /api/drafts/2026/2': DRAFT,
     'GET /api/drafts/2026/2': DRAFT,
@@ -82,11 +83,12 @@ test('lists photos and makes a draft from a new one', async () => {
 test('review: verify a label, fix a cell, save, then accept', async () => {
   const calls = mockApi({
     'GET /api/months': [],
-    'GET /api/drafts': [{ year: 2026, month: 2, status: 'draft' }],
+    'GET /api/drafts': [{ year: 2026, month: 2, status: 'draft', photo: true }],
     'GET /api/drafts/2026/2': DRAFT,
     'PUT /api/drafts/2026/2': (table: DraftTable) => ({
       table,
       check: { errors: [], warnings: ['2. gün: kağıtta toplam 2, taslakta 1 X'] },
+      image: true,
     }),
     'POST /api/drafts/2026/2/accept': { rows: 1, cells: 28, sleep: 1, unresolved: [] },
   })
@@ -112,4 +114,29 @@ test('review: verify a label, fix a cell, save, then accept', async () => {
   fireEvent.click(accept)
 
   expect(await screen.findByText('Yüklendi: 1 satır, 28 hücre, 1 uyku kaydı.')).toBeDefined()
+})
+
+
+
+test('reopens a loaded month whose photo is lost', async () => {
+  const loaded: DraftView = {
+    table: { ...TABLE, rows: [{ row: 1, label: 'Workout', cells: ['x', ...empty(27)] }] },
+    check: { errors: [], warnings: [] },
+    image: false,
+  }
+  const calls = mockApi({
+    'GET /api/months': [],
+    'GET /api/drafts': [{ year: 2026, month: 2, status: 'loaded', photo: false }],
+    'POST /api/drafts/2026/2/reopen': loaded,
+    'GET /api/drafts/2026/2': loaded,
+  })
+  await openPhotos()
+
+  expect(await screen.findByText('Yüklendi (fotoğraf yok)')).toBeDefined()
+  fireEvent.click(screen.getByText('Yeniden aç'))
+
+  expect(await screen.findByText(/fotoğrafı yok/)).toBeDefined() // görsel yerine uyarı
+  expect(screen.queryByRole('img')).toBeNull()
+  expect((screen.getByLabelText('1. satırın etiketi') as HTMLInputElement).value).toBe('Workout')
+  expect(calls.map((c) => `${c.method} ${c.url}`)).toContain('POST /api/drafts/2026/2/reopen')
 })

@@ -10,6 +10,7 @@ import {
   fetchPhotos,
   overlayUrl,
   type PhotoStatus,
+  reopenDraft,
   saveDraft,
 } from './api.ts'
 import { monthName } from './format.ts'
@@ -23,6 +24,10 @@ interface MonthRef {
 
 const STATUS_TEXT = { new: 'Sadece fotoğraf', draft: 'İnceleniyor', loaded: 'Yüklendi' }
 
+function statusText(photo: PhotoStatus): string {
+  return STATUS_TEXT[photo.status] + (photo.photo ? '' : ' (fotoğraf yok)')
+}
+
 // --- Fotoğraf listesi --------------------------------------------------------
 
 export function PhotosPage({ onReview }: { onReview: (month: MonthRef) => void }) {
@@ -30,11 +35,12 @@ export function PhotosPage({ onReview }: { onReview: (month: MonthRef) => void }
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  async function make(photo: PhotoStatus) {
+  // Taslak üret ya da yüklenmiş ayı yeniden aç; başarılıysa inceleme ekranına geç.
+  async function open(photo: PhotoStatus, action: typeof createDraft) {
     setBusy(`${photo.year}-${photo.month}`)
     setError(null)
     try {
-      await createDraft(photo.year, photo.month) // fotoğraf okunuyor, birkaç saniye sürebilir
+      await action(photo.year, photo.month) // fotoğraf okunuyor, birkaç saniye sürebilir
       onReview(photo)
     } catch (e) {
       setError(`${monthName(photo.year, photo.month)}: ${(e as Error).message}`)
@@ -56,16 +62,29 @@ export function PhotosPage({ onReview }: { onReview: (month: MonthRef) => void }
                 {photos.map((p) => (
                   <tr key={`${p.year}-${p.month}`}>
                     <td>{monthName(p.year, p.month)}</td>
-                    <td>{STATUS_TEXT[p.status]}</td>
+                    <td>{statusText(p)}</td>
                     <td>
                       {p.status === 'new' && (
-                        <button type="button" disabled={busy !== null} onClick={() => make(p)}>
+                        <button
+                          type="button"
+                          disabled={busy !== null}
+                          onClick={() => open(p, createDraft)}
+                        >
                           {busy === `${p.year}-${p.month}` ? 'Okunuyor…' : 'Taslak üret'}
                         </button>
                       )}
                       {p.status === 'draft' && (
                         <button type="button" onClick={() => onReview(p)}>
                           İncele
+                        </button>
+                      )}
+                      {p.status === 'loaded' && (
+                        <button
+                          type="button"
+                          disabled={busy !== null}
+                          onClick={() => open(p, reopenDraft)}
+                        >
+                          {busy === `${p.year}-${p.month}` ? 'Açılıyor…' : 'Yeniden aç'}
                         </button>
                       )}
                     </td>
@@ -92,7 +111,14 @@ export function ReviewPage({ year, month, onDone }: MonthRef & { onDone: () => v
       </button>
       <h2>{monthName(year, month)}: inceleme</h2>
       <Show state={state}>
-        {(view) => <ReviewEditor initial={view.table} initialCheck={view.check} onDone={onDone} />}
+        {(view) => (
+          <ReviewEditor
+            initial={view.table}
+            initialCheck={view.check}
+            image={view.image}
+            onDone={onDone}
+          />
+        )}
       </Show>
     </>
   )
@@ -104,10 +130,12 @@ const NEXT_MARK: Record<string, string> = { '': 'x', x: '?', '?': '' }
 function ReviewEditor({
   initial,
   initialCheck,
+  image,
   onDone,
 }: {
   initial: DraftTable
   initialCheck: DraftCheck
+  image: boolean
   onDone: () => void
 }) {
   const [table, setTable] = useState(initial)
@@ -188,11 +216,17 @@ function ReviewEditor({
 
   return (
     <>
-      <img
-        className="overlay"
-        src={overlayUrl(table.year, table.month)}
-        alt="Okuyucunun gördükleri: X'ler yeşil kutuda, uyku noktaları kırmızı dairede"
-      />
+      {image ? (
+        <img
+          className="overlay"
+          src={overlayUrl(table.year, table.month)}
+          alt="Okuyucunun gördükleri: X'ler yeşil kutuda, uyku noktaları kırmızı dairede"
+        />
+      ) : (
+        <p className="warning">
+          Bu ayın fotoğrafı yok; tabloyu kağıtla doğrudan karşılaştır.
+        </p>
+      )}
 
       <div className="grid-scroll">
         <table className="grid">

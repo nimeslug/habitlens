@@ -21,6 +21,7 @@ export interface PhotoStatus {
   year: number
   month: number
   status: 'new' | 'draft' | 'loaded'
+  photo: boolean // fotoğrafı var mı
 }
 
 export interface DraftRow {
@@ -46,6 +47,7 @@ export interface DraftCheck {
 export interface DraftView {
   table: DraftTable
   check: DraftCheck
+  image: boolean // okuyucunun görseli var mı
 }
 
 export interface AcceptResult {
@@ -106,6 +108,11 @@ export function fetchDraft(year: number, month: number): Promise<DraftView> {
 
 export function createDraft(year: number, month: number): Promise<DraftView> {
   return send('POST', `/drafts/${year}/${month}`)
+}
+
+// Yüklenmiş bir ayı yeniden incelemeye açar.
+export function reopenDraft(year: number, month: number): Promise<DraftView> {
+  return send('POST', `/drafts/${year}/${month}/reopen`)
 }
 
 export function saveDraft(table: DraftTable): Promise<DraftView> {
