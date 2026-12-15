@@ -1,0 +1,14 @@
+# Docker'a gönderilmeyecekler (derleme bağlamı).
+# Kişisel veriler ve şifreler hiçbir koşulda imaja girmemeli.
+data/
+.env
+.git/
+.github/
+.venv/
+tests/
+**/__pycache__/
+*.egg-info/
+build/
+.pytest_cache/
+.ruff_cache/
+.vscode/

@@ -31,4 +31,16 @@ python -m habitlens.seed examples/habits.example.yaml
 # 6. Tests
 pytest                       # all tests (needs the database)
 pytest -m "not integration"  # unit tests only
+
+
+## Run the API with Docker
+
+The API can run in a container next to the database:
+
+```powershell
+docker compose up -d --build
+```
+
+On start the API container applies the migrations and views, then serves the API.
+Interactive docs: http://localhost:8000/docs
 ```
