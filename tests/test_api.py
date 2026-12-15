@@ -1,7 +1,8 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from habitlens.api import app, get_session
+from habitlens.api import app
+from habitlens.deps import get_session
 from habitlens.domain.sheet_csv import parse_sheet_csv
 from habitlens.import_sheet import import_sheet
 from habitlens.seed import load_reference_file, seed_reference

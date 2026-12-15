@@ -8,35 +8,16 @@ Veritabanındaki ayları ve analizleri JSON olarak sunar. İleride inceleme aray
 Belgeler (otomatik): http://127.0.0.1:8000/docs
 """
 
-from collections.abc import Iterator
-from functools import lru_cache
-from typing import Annotated
-
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
-from sqlalchemy import Engine, func, select, text
-from sqlalchemy.orm import Session
+from sqlalchemy import func, select, text
 
-from habitlens.config import get_settings
-from habitlens.db import create_db_engine
+from habitlens.api_drafts import router as drafts_router
+from habitlens.deps import SessionDep
 from habitlens.models import Day, Month
 
 app = FastAPI(title="HabitLens", version="0.1.0")
-
-
-@lru_cache
-def get_engine() -> Engine:
-    """Uygulama boyunca tek bir bağlantı havuzu."""
-    return create_db_engine(get_settings())
-
-
-def get_session() -> Iterator[Session]:
-    """Her istek için bir oturum; istek bitince kapanır. Testlerde değiştirilir."""
-    with Session(get_engine()) as session:
-        yield session
-
-
-SessionDep = Annotated[Session, Depends(get_session)]
+app.include_router(drafts_router)
 
 
 class Health(BaseModel):

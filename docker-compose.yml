@@ -21,6 +21,8 @@ services:
       POSTGRES_HOST: db  # konteynerler birbirine servis adıyla ulaşır
     ports:
       - "8000:8000"
+    volumes:
+      - ./data:/app/data  # fotoğraflar ve taslaklar: imaja girmez, sadece bağlanır
     depends_on:
       db:
         condition: service_healthy

@@ -1,6 +1,7 @@
 """Uygulama ayarları. Değerler ortam değişkenlerinden veya .env dosyasından okunur."""
 
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
@@ -14,6 +15,7 @@ class Settings(BaseSettings):
     postgres_db: str
     postgres_host: str = "localhost"
     postgres_port: int = 5432
+    data_dir: Path = Path("data")  # fotoğraflar ve kişisel CSV'ler (gitignore)
 
     @property
     def database_url(self) -> URL:
