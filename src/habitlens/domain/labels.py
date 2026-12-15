@@ -10,7 +10,7 @@ import re
 _ANNOTATION = re.compile(r"\*+\)?")  # "Exercise*)", "No Sugar*" gibi işaretler
 _HOURS = re.compile(r"\bhours?\b")
 _NUMBER_HRS = re.compile(r"(\d)\s*hrs\b")
-_LITERS = re.compile(r"\b(liters?|litres?)\b")
+_LITERS = re.compile(r"(?<=\d)\s*(?:liters?|litres?)\b|\b(?:liters?|litres?)\b")
 _AROUND_OPERATORS = re.compile(r"\s*([/+])\s*")
 _SPACES = re.compile(r"\s+")
 
@@ -20,7 +20,7 @@ def normalize_label(raw: str) -> str:
     label = _ANNOTATION.sub("", label)
     label = _HOURS.sub("hrs", label)
     label = _NUMBER_HRS.sub(r"\1hrs", label)
-    label = _LITERS.sub("l", label)
+    label = _LITERS.sub(" l", label)  # "2.5liters" -> "2.5 l"
     label = _AROUND_OPERATORS.sub(r"\1", label)
     label = _SPACES.sub(" ", label)
     return label.strip(" .")
