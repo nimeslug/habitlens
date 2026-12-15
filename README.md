@@ -44,3 +44,12 @@ docker compose up -d --build
 On start the API container applies the migrations and views, then serves the API.
 Interactive docs: http://localhost:8000/docs
 ```
+
+
+## Web UI
+
+```powershell
+cd web
+npm install
+npm run dev   # http://localhost:5173, needs the API on port 8000
+```
