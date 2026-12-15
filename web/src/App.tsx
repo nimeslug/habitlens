@@ -1,51 +1,60 @@
-import { type ReactNode, useCallback, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { type Completion, fetchCompletion, fetchMonths, type MonthSummary } from './api.ts'
-import { type Loadable, useApi } from './useApi.ts'
-
-const MONTH_NAMES = [
-  'Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran',
-  'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık',
-]
-
-function monthName(year: number, month: number): string {
-  return `${MONTH_NAMES[month - 1]} ${year}`
-}
+import { monthName } from './format.ts'
+import { PhotosPage, ReviewPage } from './Review.tsx'
+import { Show } from './Show.tsx'
+import { useApi } from './useApi.ts'
 
 interface SelectedMonth {
   year: number
   month: number
 }
 
+// Uygulamanın sayfaları; her biri kendi verisini taşır.
+type Page =
+  | { name: 'months' }
+  | ({ name: 'month' } & SelectedMonth)
+  | { name: 'photos' }
+  | ({ name: 'review' } & SelectedMonth)
+
 function App() {
-  const [selected, setSelected] = useState<SelectedMonth | null>(null)
+  const [page, setPage] = useState<Page>({ name: 'months' })
 
   return (
-    <main>
-      <h1>HabitLens</h1>
-      {selected === null ? (
-        <MonthList onSelect={setSelected} />
-      ) : (
-        <MonthDetail {...selected} onBack={() => setSelected(null)} />
+    <main className={page.name === 'review' ? 'wide' : undefined}>
+      <header>
+        <h1>HabitLens</h1>
+        <nav>
+          <button type="button" className="link" onClick={() => setPage({ name: 'months' })}>
+            Aylar
+          </button>
+          <button type="button" className="link" onClick={() => setPage({ name: 'photos' })}>
+            Fotoğraflar
+          </button>
+        </nav>
+      </header>
+      {page.name === 'months' && (
+        <MonthList onSelect={(m) => setPage({ name: 'month', ...m })} />
+      )}
+      {page.name === 'month' && (
+        <MonthDetail
+          year={page.year}
+          month={page.month}
+          onBack={() => setPage({ name: 'months' })}
+        />
+      )}
+      {page.name === 'photos' && (
+        <PhotosPage onReview={(m) => setPage({ name: 'review', year: m.year, month: m.month })} />
+      )}
+      {page.name === 'review' && (
+        <ReviewPage
+          year={page.year}
+          month={page.month}
+          onDone={() => setPage({ name: 'photos' })}
+        />
       )}
     </main>
   )
-}
-
-// Yükleniyor / hata durumlarını her sayfada aynı şekilde gösterir.
-function Show<T>({
-  state,
-  children,
-}: {
-  state: Loadable<T>
-  children: (data: T) => ReactNode
-}) {
-  if (state.status === 'loading') {
-    return <p>Yükleniyor…</p>
-  }
-  if (state.status === 'error') {
-    return <p role="alert">API'ye ulaşılamadı ({state.message}). Sunucu çalışıyor mu?</p>
-  }
-  return children(state.data)
 }
 
 function MonthList({ onSelect }: { onSelect: (month: SelectedMonth) => void }) {

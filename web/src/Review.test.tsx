@@ -1,0 +1,115 @@
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, expect, test, vi } from 'vitest'
+import type { DraftTable, DraftView } from './api.ts'
+import App from './App.tsx'
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+interface Call {
+  method: string
+  url: string
+  body: unknown
+}
+
+// Sahte API: "YÖNTEM adres" -> cevap. Cevap bir fonksiyonsa gönderilen gövdeyle çağrılır.
+function mockApi(routes: Record<string, unknown>): Call[] {
+  const calls: Call[] = []
+  const fetch = vi.fn((url: string, init?: RequestInit) => {
+    const method = init?.method ?? 'GET'
+    const body = init?.body ? JSON.parse(init.body as string) : undefined
+    calls.push({ method, url, body })
+    const route = routes[`${method} ${url}`]
+    if (route === undefined) {
+      return Promise.resolve(new Response(null, { status: 404 }))
+    }
+    const data = typeof route === 'function' ? route(body) : route
+    return Promise.resolve(Response.json(data))
+  })
+  vi.stubGlobal('fetch', fetch)
+  return calls
+}
+
+const empty = (n: number) => Array<string>(n).fill('')
+
+// Şubat taslağı: 1. satırın etiketi önerilmiş (?Workout), 1. gün X okunmuş.
+const TABLE: DraftTable = {
+  year: 2026,
+  month: 2,
+  rows: [
+    { row: 1, label: '?Workout', cells: ['x', ...empty(27)] },
+    { row: 2, label: '', cells: empty(28) },
+  ],
+  totals: empty(28),
+  sleep: ['7.5', ...empty(27)],
+  note: '',
+}
+
+const DRAFT: DraftView = {
+  table: TABLE,
+  check: { errors: ['Doğrulanmamış etiket, satır 1'], warnings: [] },
+}
+
+async function openPhotos() {
+  render(<App />)
+  fireEvent.click(screen.getByText('Fotoğraflar'))
+}
+
+test('lists photos and makes a draft from a new one', async () => {
+  const calls = mockApi({
+    'GET /api/months': [],
+    'GET /api/drafts': [
+      { year: 2026, month: 2, status: 'new' },
+      { year: 2026, month: 7, status: 'loaded' },
+    ],
+    'POST /api/drafts/2026/2': DRAFT,
+    'GET /api/drafts/2026/2': DRAFT,
+  })
+  await openPhotos()
+
+  expect(await screen.findByText('Sadece fotoğraf')).toBeDefined()
+  expect(screen.getByText('Yüklendi')).toBeDefined()
+
+  fireEvent.click(screen.getByText('Taslak üret'))
+
+  expect(await screen.findByRole('heading', { name: 'Şubat 2026: inceleme' })).toBeDefined()
+  expect(await screen.findByText('Doğrulanmamış etiket, satır 1')).toBeDefined()
+  expect(calls.map((c) => `${c.method} ${c.url}`)).toContain('POST /api/drafts/2026/2')
+})
+
+test('review: verify a label, fix a cell, save, then accept', async () => {
+  const calls = mockApi({
+    'GET /api/months': [],
+    'GET /api/drafts': [{ year: 2026, month: 2, status: 'draft' }],
+    'GET /api/drafts/2026/2': DRAFT,
+    'PUT /api/drafts/2026/2': (table: DraftTable) => ({
+      table,
+      check: { errors: [], warnings: ['2. gün: kağıtta toplam 2, taslakta 1 X'] },
+    }),
+    'POST /api/drafts/2026/2/accept': { rows: 1, cells: 28, sleep: 1, unresolved: [] },
+  })
+  await openPhotos()
+  fireEvent.click(await screen.findByText('İncele'))
+  const accept = (await screen.findByText('Onayla ve yükle')) as HTMLButtonElement
+  expect(accept.disabled).toBe(true) // doğrulanmamış etiket var
+
+  fireEvent.click(screen.getByLabelText('1. satırın etiketini onayla'))
+  fireEvent.click(screen.getByLabelText('1. satır, 2. gün: boş')) // boş -> x
+  fireEvent.change(screen.getByLabelText('2. günün toplamı'), { target: { value: '2' } })
+
+  expect(accept.disabled).toBe(true) // kaydedilmemiş değişiklik var
+  fireEvent.click(screen.getByText('Kaydet ve kontrol et'))
+
+  expect(await screen.findByText('2. gün: kağıtta toplam 2, taslakta 1 X')).toBeDefined()
+  const saved = calls.find((c) => c.method === 'PUT')?.body as DraftTable
+  expect(saved.rows[0].label).toBe('Workout')
+  expect(saved.rows[0].cells.slice(0, 2)).toEqual(['x', 'x'])
+  expect(saved.totals[1]).toBe('2')
+  expect(accept.disabled).toBe(false) // uyarılar yüklemeyi engellemez
+
+  fireEvent.click(accept)
+
+  expect(await screen.findByText('Yüklendi: 1 satır, 28 hücre, 1 uyku kaydı.')).toBeDefined()
+})

@@ -1,4 +1,4 @@
-// API'nin döndürdüğü verinin şekilleri. FastAPI'deki pydantic modelleriyle aynı alanlar.
+// API'nin döndürdüğü verinin şekilleri. FastAPI'deki modellerle aynı alanlar.
 
 export interface MonthSummary {
   year: number
@@ -17,12 +17,75 @@ export interface Completion {
   rate_max: number
 }
 
+export interface PhotoStatus {
+  year: number
+  month: number
+  status: 'new' | 'draft' | 'loaded'
+}
+
+export interface DraftRow {
+  row: number
+  label: string
+  cells: string[] // gün başına "x", "" ya da "?"
+}
+
+export interface DraftTable {
+  year: number
+  month: number
+  rows: DraftRow[]
+  totals: string[]
+  sleep: string[]
+  note: string
+}
+
+export interface DraftCheck {
+  errors: string[] // yüklemeyi engeller
+  warnings: string[] // bilgi: kağıda bakılmalı
+}
+
+export interface DraftView {
+  table: DraftTable
+  check: DraftCheck
+}
+
+export interface AcceptResult {
+  rows: number
+  cells: number
+  sleep: number
+  unresolved: string[]
+}
+
+// Hata cevabındaki açıklamayı (FastAPI: {"detail": ...}) kullanıcıya gösterilecek metne çevirir.
+async function errorMessage(response: Response): Promise<string> {
+  try {
+    const body = (await response.json()) as { detail?: unknown }
+    if (Array.isArray(body.detail)) return body.detail.join(' ')
+    if (typeof body.detail === 'string') return body.detail
+  } catch {
+    // gövde JSON değil
+  }
+  return `API hatası: ${response.status}`
+}
+
 async function getJson<T>(path: string): Promise<T> {
   const response = await fetch(`/api${path}`)
   if (!response.ok) {
-    throw new Error(`API hatası: ${response.status}`)
+    throw new Error(await errorMessage(response))
   }
   return (await response.json()) as T
+}
+
+// Veri değiştiren istekler (POST, PUT, DELETE).
+async function send<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const response = await fetch(`/api${path}`, {
+    method,
+    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  if (!response.ok) {
+    throw new Error(await errorMessage(response))
+  }
+  return (response.status === 204 ? undefined : await response.json()) as T
 }
 
 export function fetchMonths(): Promise<MonthSummary[]> {
@@ -31,4 +94,32 @@ export function fetchMonths(): Promise<MonthSummary[]> {
 
 export function fetchCompletion(year: number, month: number): Promise<Completion[]> {
   return getJson(`/months/${year}/${month}/completion`)
+}
+
+export function fetchPhotos(): Promise<PhotoStatus[]> {
+  return getJson('/drafts')
+}
+
+export function fetchDraft(year: number, month: number): Promise<DraftView> {
+  return getJson(`/drafts/${year}/${month}`)
+}
+
+export function createDraft(year: number, month: number): Promise<DraftView> {
+  return send('POST', `/drafts/${year}/${month}`)
+}
+
+export function saveDraft(table: DraftTable): Promise<DraftView> {
+  return send('PUT', `/drafts/${table.year}/${table.month}`, table)
+}
+
+export function deleteDraft(year: number, month: number): Promise<void> {
+  return send('DELETE', `/drafts/${year}/${month}`)
+}
+
+export function acceptDraft(year: number, month: number): Promise<AcceptResult> {
+  return send('POST', `/drafts/${year}/${month}/accept`)
+}
+
+export function overlayUrl(year: number, month: number): string {
+  return `/api/drafts/${year}/${month}/image`
 }
