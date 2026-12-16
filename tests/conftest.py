@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import Engine, create_engine, text
+from sqlalchemy import Engine, text
 from sqlalchemy.orm import Session
 
 from habitlens.config import Settings, get_settings
@@ -26,25 +26,10 @@ def _test_settings() -> Settings:
     return settings.model_copy(update={"postgres_db": f"{settings.postgres_db}_test"})
 
 
-def _create_database_if_missing(settings: Settings) -> None:
-    # CREATE DATABASE bir işlem (transaction) içinde çalışamaz, bu yüzden AUTOCOMMIT.
-    admin_url = settings.database_url.set(database="postgres")
-    admin = create_engine(admin_url, isolation_level="AUTOCOMMIT")
-    with admin.connect() as conn:
-        exists = conn.scalar(
-            text("SELECT 1 FROM pg_database WHERE datname = :name"),
-            {"name": settings.postgres_db},
-        )
-        if not exists:
-            conn.execute(text(f'CREATE DATABASE "{settings.postgres_db}"'))
-    admin.dispose()
-
-
 @pytest.fixture(scope="session")
 def engine() -> Iterator[Engine]:
     """Test oturumu başında bir kez: test veritabanını sıfırla ve migration'ları uygula."""
     settings = _test_settings()
-    _create_database_if_missing(settings)
     engine = create_db_engine(settings)
     with engine.begin() as conn:
         conn.execute(text("DROP SCHEMA public CASCADE"))
