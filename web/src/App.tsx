@@ -139,7 +139,6 @@ function CompletionTable({ rows }: { rows: Completion[] }) {
       <tbody>
         {rows.map((r) => (
           <tr key={r.definition}>
-            <td>{r.definition}</td>
             <td>{r.name}</td>
             <td>
               {r.done}/{r.tracked_days}

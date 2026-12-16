@@ -79,6 +79,7 @@ test('opens a month and shows completion rates', async () => {
 
   expect(await screen.findByRole('heading', { name: 'Şubat 2026' })).toBeDefined()
   expect(screen.getByText('Coffee')).toBeDefined() // kod değil, okunaklı ad
+  expect(screen.queryByText('coffee')).toBeNull() // kod gösterilmiyor
   expect(screen.getByText('28/28')).toBeDefined()
   expect(screen.getByText('100%')).toBeDefined()
   expect(screen.getByText('50%–57%')).toBeDefined() // emin olunmayan 2 gün: aralık
