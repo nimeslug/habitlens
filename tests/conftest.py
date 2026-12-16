@@ -14,7 +14,7 @@ from sqlalchemy import Engine, text
 from sqlalchemy.orm import Session
 
 from habitlens.config import Settings, get_settings
-from habitlens.db import create_db_engine
+from habitlens.db import create_database_if_missing, create_db_engine
 from habitlens.views import apply_views
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -30,6 +30,7 @@ def _test_settings() -> Settings:
 def engine() -> Iterator[Engine]:
     """Test oturumu başında bir kez: test veritabanını sıfırla ve migration'ları uygula."""
     settings = _test_settings()
+    create_database_if_missing(settings)
     engine = create_db_engine(settings)
     with engine.begin() as conn:
         conn.execute(text("DROP SCHEMA public CASCADE"))
