@@ -10,6 +10,8 @@ computer vision, lets me review the result in a web UI, stores it in PostgreSQL 
 analyzes it with SQL. The next step is an AI agent that answers questions about the
 data in natural language.
 
+![Monthly completion rates in the HabitLens web UI (synthetic demo data)](docs/screenshot.png)
+
 ## How it works
 
 ```mermaid
@@ -128,6 +130,17 @@ npm run dev   # http://localhost:5173
 
 Put a photo at `data/raw/YYYY-MM.jpg`, open **Fotoğraflar** (Photos), create a draft,
 review it and accept it.
+
+### Demo data
+
+`python -m habitlens.demo` creates a separate `habitlens_demo` database with the
+example habits and three synthetic months. To browse it, run the API against it:
+
+```powershell
+docker compose stop api
+$env:POSTGRES_DB = "habitlens_demo"; $env:DATA_DIR = "data/demo"
+uvicorn habitlens.api:app --port 8000
+```
 
 ## Roadmap
 
