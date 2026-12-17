@@ -70,8 +70,44 @@ def test_habit_history_and_streaks(connection):
 def test_optional_arguments_can_be_omitted(connection):
     assert len(call_tool(connection, "sleep_summary", {})) == 3
     assert len(call_tool(connection, "sleep_summary", {"year": 2026, "month": 2})) == 1
-    assert call_tool(connection, "habits_by_sleep", {})
-    assert call_tool(connection, "sleep_after_habits", {"habit": "coffee"})
+    assert call_tool(connection, "habits_after_short_sleep", {})
+    assert call_tool(connection, "short_sleep_after_habits", {"habit": "coffee"})
+
+
+def test_habits_after_short_sleep_is_computed_in_sql(connection):
+    rows = call_tool(connection, "habits_after_short_sleep", {})
+
+    differences = [r["difference"] for r in rows]
+    assert differences == sorted(differences)  # en büyük düşüş en üstte
+    # Kahve için elle hesapla: view'daki kısa gece satırı ile diğer gecelerin toplamı
+    bands = connection.execute(
+        text("SELECT sleep_band, days, done FROM habits_by_sleep WHERE definition = 'coffee'")
+    ).all()
+    short = [(days, done) for band, days, done in bands if band == "short"]
+    other = [(days, done) for band, days, done in bands if band != "short"]
+    after_short = sum(d for _, d in short) / sum(n for n, _ in short)
+    after_other = sum(d for _, d in other) / sum(n for n, _ in other)
+
+    coffee = next(r for r in rows if r["habit"] == "coffee")
+    assert coffee["short_days"] == sum(n for n, _ in short)
+    assert coffee["difference"] == pytest.approx(100 * (after_short - after_other), abs=1)
+    for row in rows:  # yön kelimeyle de söyleniyor; model işareti yorumlamak zorunda değil
+        if row["difference"] <= -5:
+            assert row["effect"] == "done less after short sleep"
+
+
+def test_short_sleep_after_habits_compares_done_and_not_done(connection):
+    rows = call_tool(connection, "short_sleep_after_habits", {"habit": "exercise"})
+
+    assert len(rows) == 1
+    row = rows[0]
+    expected = row["short_percent_after_done"] - row["short_percent_after_not_done"]
+    assert row["difference"] == pytest.approx(expected, abs=1)
+    assert row["effect"] in {
+        "fewer short nights after doing it",
+        "more short nights after doing it",
+        "about the same",
+    }
 
 
 @pytest.mark.parametrize(

@@ -25,12 +25,15 @@ The data comes from monthly paper sheets: daily X marks for habits and a sleep c
 Rules:
 - Use the tools for every number. Never guess or invent data.
 - When the question asks for a list, include every item the tool returned.
-- Habit names are the user's own labels. Use them exactly as written and never guess
-  what a name or an abbreviation means.
+- Habit names are the user's own labels. Write them exactly as in the "name" column,
+  with no translation and no explanation in parentheses. Never guess what a name or an
+  abbreviation means.
 - If you need a habit id, call list_habits first.
 - Rates can be ranges (rate_min to rate_max) because some marks were uncertain.
   Say so when they differ.
 - When a result is based on few days, say that it is a small sample.
+- Use the numbers and the "effect" column as the tools give them. Do not recompute
+  rates or work out a direction yourself.
 - Correlation is not causation: describe patterns, do not claim causes.
 - Always answer in the language of the question, briefly and clearly.
 

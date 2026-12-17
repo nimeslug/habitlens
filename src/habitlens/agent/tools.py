@@ -188,29 +188,81 @@ def sleep_summary(connection: Connection, args: OptionalMonthArgs) -> Rows:
     )
 
 
-def habits_by_sleep(connection: Connection, args: OptionalHabitArgs) -> Rows:
+def habits_after_short_sleep(connection: Connection, args: OptionalHabitArgs) -> Rows:
     _check_habit(connection, args.habit)
     return _rows(
         connection,
         """
-        SELECT definition AS habit, sleep_band, days, done, rate
-        FROM habits_by_sleep
-        WHERE CAST(:habit AS text) IS NULL OR definition = :habit
-        ORDER BY definition, array_position(ARRAY['short', 'medium', 'long'], sleep_band)
+        WITH split AS (
+            SELECT definition,
+                   sum(days) FILTER (WHERE sleep_band = 'short')::int AS short_days,
+                   sum(done) FILTER (WHERE sleep_band = 'short')::int AS short_done,
+                   sum(days) FILTER (WHERE sleep_band <> 'short')::int AS other_days,
+                   sum(done) FILTER (WHERE sleep_band <> 'short')::int AS other_done
+            FROM habits_by_sleep
+            WHERE CAST(:habit AS text) IS NULL OR definition = :habit
+            GROUP BY definition
+        ),
+        rates AS (
+            SELECT definition, short_days, other_days,
+                   short_done::numeric / short_days AS after_short,
+                   other_done::numeric / other_days AS after_other
+            FROM split
+            WHERE short_days > 0 AND other_days > 0
+        )
+        SELECT r.definition AS habit, d.name,
+               r.short_days, round(100 * r.after_short)::int AS percent_after_short,
+               r.other_days, round(100 * r.after_other)::int AS percent_after_other,
+               round(100 * (r.after_short - r.after_other))::int AS difference,
+               CASE
+                   WHEN r.after_short - r.after_other <= -0.05 THEN 'done less after short sleep'
+                   WHEN r.after_short - r.after_other >= 0.05 THEN 'done more after short sleep'
+                   ELSE 'about the same'
+               END AS effect
+        FROM rates r
+        JOIN protocol_definitions d ON d.slug = r.definition
+        ORDER BY r.after_short - r.after_other, d.name
         """,
         habit=args.habit,
     )
 
 
-def sleep_after_habits(connection: Connection, args: OptionalHabitArgs) -> Rows:
+def short_sleep_after_habits(connection: Connection, args: OptionalHabitArgs) -> Rows:
     _check_habit(connection, args.habit)
     return _rows(
         connection,
         """
-        SELECT definition AS habit, mark, days, short_nights, short_rate
-        FROM sleep_after_habits
-        WHERE CAST(:habit AS text) IS NULL OR definition = :habit
-        ORDER BY definition, mark
+        WITH split AS (
+            SELECT definition,
+                   sum(days) FILTER (WHERE mark = 'done')::int AS done_days,
+                   sum(short_nights) FILTER (WHERE mark = 'done')::int AS done_short,
+                   sum(days) FILTER (WHERE mark = 'not_done')::int AS not_done_days,
+                   sum(short_nights) FILTER (WHERE mark = 'not_done')::int AS not_done_short
+            FROM sleep_after_habits
+            WHERE CAST(:habit AS text) IS NULL OR definition = :habit
+            GROUP BY definition
+        ),
+        rates AS (
+            SELECT definition, done_days, not_done_days,
+                   done_short::numeric / done_days AS after_done,
+                   not_done_short::numeric / not_done_days AS after_not_done
+            FROM split
+            WHERE done_days > 0 AND not_done_days > 0
+        )
+        SELECT r.definition AS habit, d.name,
+               r.done_days, round(100 * r.after_done)::int AS short_percent_after_done,
+               r.not_done_days, round(100 * r.after_not_done)::int AS short_percent_after_not_done,
+               round(100 * (r.after_done - r.after_not_done))::int AS difference,
+               CASE
+                   WHEN r.after_done - r.after_not_done <= -0.05
+                       THEN 'fewer short nights after doing it'
+                   WHEN r.after_done - r.after_not_done >= 0.05
+                       THEN 'more short nights after doing it'
+                   ELSE 'about the same'
+               END AS effect
+        FROM rates r
+        JOIN protocol_definitions d ON d.slug = r.definition
+        ORDER BY r.after_done - r.after_not_done, d.name
         """,
         habit=args.habit,
     )
@@ -277,17 +329,22 @@ TOOLS = {
             sleep_summary,
         ),
         Tool(
-            "habits_by_sleep",
-            "How often each habit was done on days after a short, medium or long night. "
-            "'days' is the sample size: be careful with small samples.",
+            "habits_after_short_sleep",
+            "Compares how often each habit was done after a short night (under 6 h) and "
+            "after other nights, in percent. 'effect' says it in words; 'difference' is in "
+            "percentage points. Sorted from the biggest drop. short_days and other_days are "
+            "the sample sizes.",
             OptionalHabitArgs,
-            habits_by_sleep,
+            habits_after_short_sleep,
         ),
         Tool(
-            "sleep_after_habits",
-            "Share of short nights after days when a habit was done vs not done.",
+            "short_sleep_after_habits",
+            "Percent of short nights (under 6 h) after days when a habit was done vs not "
+            "done. 'effect' says it in words; 'difference' is in percentage points. Sorted "
+            "from the fewest short nights after doing the habit. done_days and not_done_days "
+            "are the sample sizes.",
             OptionalHabitArgs,
-            sleep_after_habits,
+            short_sleep_after_habits,
         ),
     ]
 }
