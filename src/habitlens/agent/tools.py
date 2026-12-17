@@ -1,0 +1,342 @@
+"""Ajanın araçları: veritabanını sorgulayan, salt-okunur ve sabit fonksiyonlar.
+
+Dil modeli (LLM) veritabanına doğrudan SQL yazmaz. Bunun yerine bu listedeki araçlardan
+birini seçip argümanlarını verir; aracı biz çalıştırır, sonucu modele geri veririz.
+Böylece:
+* Model sadece izin verdiğimiz soruları sorabilir (veri silemez, değiştiremez).
+* Her araç ayrı ayrı test edilebilir.
+* Argümanlar Pydantic ile doğrulanır; hatalı çağrı anlaşılır bir mesajla geri döner
+  ve model kendini düzeltebilir.
+
+Açıklamalar (description) İngilizce: bunlar modele verilen talimatlar.
+
+Komut satırından denemek için:
+    python -m habitlens.agent.tools                       # araç listesi
+    python -m habitlens.agent.tools month_completion year=2026 month=3
+"""
+
+import datetime as dt
+import json
+import sys
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
+from decimal import Decimal
+
+from pydantic import BaseModel, Field, ValidationError
+from sqlalchemy import Connection, Engine, text
+
+
+class ToolError(Exception):
+    """Araç çağrılamadı. Mesaj modele geri verilir, bu yüzden açık ve yol gösterici olmalı."""
+
+
+Rows = list[dict]
+
+
+def _rows(connection: Connection, sql: str, **params) -> Rows:
+    """Sorgu sonucunu JSON'a çevrilebilir sözlüklere dönüştürür."""
+
+    def plain(value):
+        if isinstance(value, Decimal):
+            return float(value)
+        if isinstance(value, dt.date):
+            return value.isoformat()
+        return value
+
+    result = connection.execute(text(sql), params)
+    return [{key: plain(value) for key, value in row.items()} for row in result.mappings()]
+
+
+def _check_habit(connection: Connection, habit: str | None) -> None:
+    if habit is None:
+        return
+    exists = connection.scalar(
+        text("SELECT 1 FROM protocol_definitions WHERE slug = :slug"), {"slug": habit}
+    )
+    if not exists:
+        raise ToolError(f"Unknown habit '{habit}'. Call list_habits to see the valid ids.")
+
+
+# --- Argümanlar ----------------------------------------------------------------
+
+
+class NoArgs(BaseModel):
+    pass
+
+
+class MonthArgs(BaseModel):
+    year: int = Field(description="Year, e.g. 2026")
+    month: int = Field(ge=1, le=12, description="Month number, 1-12")
+
+
+class HabitArgs(BaseModel):
+    habit: str = Field(description="Habit id from list_habits, e.g. 'exercise'")
+
+
+class OptionalHabitArgs(BaseModel):
+    habit: str | None = Field(
+        default=None, description="Habit id from list_habits; omit for all habits"
+    )
+
+
+class OptionalMonthArgs(BaseModel):
+    year: int | None = Field(default=None, description="Year; omit for all months")
+    month: int | None = Field(default=None, ge=1, le=12, description="Month number, 1-12")
+
+
+# --- Araçlar ------------------------------------------------------------------
+
+
+def list_habits(connection: Connection, _: NoArgs) -> Rows:
+    return _rows(
+        connection,
+        """
+        SELECT d.slug AS habit, d.name, count(DISTINCT (c.year, c.month)) AS months_with_data
+        FROM protocol_definitions d
+        JOIN monthly_completion c ON c.definition = d.slug
+        GROUP BY d.slug, d.name
+        ORDER BY d.name
+        """,
+    )
+
+
+def list_months(connection: Connection, _: NoArgs) -> Rows:
+    return _rows(
+        connection,
+        """
+        SELECT m.year, m.month,
+               count(*) FILTER (WHERE d.tracking = 'tracked') AS tracked_days,
+               count(*) FILTER (WHERE d.tracking = 'untracked') AS untracked_days,
+               m.note
+        FROM months m
+        JOIN days d ON d.month_id = m.id
+        GROUP BY m.id
+        ORDER BY m.year, m.month
+        """,
+    )
+
+
+def month_completion(connection: Connection, args: MonthArgs) -> Rows:
+    rows = _rows(
+        connection,
+        """
+        SELECT c.definition AS habit, d.name, c.done, c.uncertain, c.tracked_days,
+               c.rate_min, c.rate_max
+        FROM monthly_completion c
+        JOIN protocol_definitions d ON d.slug = c.definition
+        WHERE c.year = :year AND c.month = :month
+        ORDER BY c.rate_min DESC, d.name
+        """,
+        year=args.year,
+        month=args.month,
+    )
+    if not rows:
+        raise ToolError(f"No data for {args.year}-{args.month:02d}. Call list_months.")
+    return rows
+
+
+def habit_history(connection: Connection, args: HabitArgs) -> Rows:
+    _check_habit(connection, args.habit)
+    return _rows(
+        connection,
+        """
+        SELECT year, month, done, uncertain, tracked_days, rate_min, rate_max
+        FROM monthly_completion
+        WHERE definition = :habit
+        ORDER BY year, month
+        """,
+        habit=args.habit,
+    )
+
+
+def longest_streaks(connection: Connection, args: OptionalHabitArgs) -> Rows:
+    _check_habit(connection, args.habit)
+    return _rows(
+        connection,
+        """
+        SELECT s.definition AS habit, d.name, s.length AS days, s.start_date, s.end_date
+        FROM longest_streaks s
+        JOIN protocol_definitions d ON d.slug = s.definition
+        WHERE CAST(:habit AS text) IS NULL OR s.definition = :habit
+        ORDER BY s.length DESC, d.name
+        """,
+        habit=args.habit,
+    )
+
+
+def sleep_summary(connection: Connection, args: OptionalMonthArgs) -> Rows:
+    return _rows(
+        connection,
+        """
+        SELECT extract(year FROM wake_date)::int AS year,
+               extract(month FROM wake_date)::int AS month,
+               count(*) AS nights,
+               count(*) FILTER (WHERE sleep_band = 'short') AS short_nights,
+               count(*) FILTER (WHERE sleep_band = 'medium') AS medium_nights,
+               count(*) FILTER (WHERE sleep_band = 'long') AS long_nights,
+               count(*) FILTER (WHERE below_chart) AS below_5h_nights,
+               round(avg(hours) FILTER (WHERE NOT below_chart)::numeric, 2) AS avg_hours_known
+        FROM sleep_nights
+        WHERE (CAST(:year AS int) IS NULL OR extract(year FROM wake_date) = :year)
+          AND (CAST(:month AS int) IS NULL OR extract(month FROM wake_date) = :month)
+        GROUP BY 1, 2
+        ORDER BY 1, 2
+        """,
+        year=args.year,
+        month=args.month,
+    )
+
+
+def habits_by_sleep(connection: Connection, args: OptionalHabitArgs) -> Rows:
+    _check_habit(connection, args.habit)
+    return _rows(
+        connection,
+        """
+        SELECT definition AS habit, sleep_band, days, done, rate
+        FROM habits_by_sleep
+        WHERE CAST(:habit AS text) IS NULL OR definition = :habit
+        ORDER BY definition, array_position(ARRAY['short', 'medium', 'long'], sleep_band)
+        """,
+        habit=args.habit,
+    )
+
+
+def sleep_after_habits(connection: Connection, args: OptionalHabitArgs) -> Rows:
+    _check_habit(connection, args.habit)
+    return _rows(
+        connection,
+        """
+        SELECT definition AS habit, mark, days, short_nights, short_rate
+        FROM sleep_after_habits
+        WHERE CAST(:habit AS text) IS NULL OR definition = :habit
+        ORDER BY definition, mark
+        """,
+        habit=args.habit,
+    )
+
+
+# --- Kayıt --------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Tool:
+    name: str
+    description: str
+    args: type[BaseModel]
+    run: Callable[[Connection, BaseModel], Rows]
+
+    def parameters(self) -> dict:
+        """Argümanların JSON Schema'sı: LLM API'leri araçları bu biçimde ister."""
+        return self.args.model_json_schema()
+
+
+TOOLS = {
+    tool.name: tool
+    for tool in [
+        Tool(
+            "list_habits",
+            "List the tracked habits: their ids, readable names and how many months have "
+            "data. Call this first to find the habit id for other tools.",
+            NoArgs,
+            list_habits,
+        ),
+        Tool(
+            "list_months",
+            "List the months that have data, with tracked and untracked days (e.g. travel) "
+            "and the month's handwritten note.",
+            NoArgs,
+            list_months,
+        ),
+        Tool(
+            "month_completion",
+            "Completion of every habit in one month. rate_min and rate_max differ when some "
+            "marks were uncertain: the true rate lies between them.",
+            MonthArgs,
+            month_completion,
+        ),
+        Tool(
+            "habit_history",
+            "One habit's completion month by month, to see trends.",
+            HabitArgs,
+            habit_history,
+        ),
+        Tool(
+            "longest_streaks",
+            "Longest run of consecutive days each habit was done. Untracked days and "
+            "uncertain marks break a streak.",
+            OptionalHabitArgs,
+            longest_streaks,
+        ),
+        Tool(
+            "sleep_summary",
+            "Sleep per month: number of nights in each band (short: under 6 h, medium: "
+            "6-8 h, long: 8 h or more), nights under 5 h, and the average of known hours "
+            "(nights under 5 h have no exact value and are not in the average).",
+            OptionalMonthArgs,
+            sleep_summary,
+        ),
+        Tool(
+            "habits_by_sleep",
+            "How often each habit was done on days after a short, medium or long night. "
+            "'days' is the sample size: be careful with small samples.",
+            OptionalHabitArgs,
+            habits_by_sleep,
+        ),
+        Tool(
+            "sleep_after_habits",
+            "Share of short nights after days when a habit was done vs not done.",
+            OptionalHabitArgs,
+            sleep_after_habits,
+        ),
+    ]
+}
+
+
+def call_tool(connection: Connection, name: str, arguments: dict) -> Rows:
+    """Modelin istediği aracı doğrulanmış argümanlarla çalıştırır."""
+    tool = TOOLS.get(name)
+    if tool is None:
+        raise ToolError(f"Unknown tool '{name}'. Available: {', '.join(TOOLS)}.")
+    try:
+        args = tool.args.model_validate(arguments)
+    except ValidationError as error:
+        raise ToolError(f"Invalid arguments for {name}: {error}") from None
+    return tool.run(connection, args)
+
+
+@contextmanager
+def read_only(engine: Engine) -> Iterator[Connection]:
+    """Yazma işlemlerini veritabanı düzeyinde yasaklayan bir bağlantı.
+
+    Araçlar zaten sadece SELECT çalıştırıyor; bu ikinci bir güvenlik katmanı.
+    """
+    with engine.connect() as connection:
+        with connection.begin() as transaction:
+            connection.execute(text("SET TRANSACTION READ ONLY"))
+            yield connection
+            transaction.rollback()
+
+
+def main() -> None:
+    from habitlens.config import get_settings
+    from habitlens.db import create_db_engine
+
+    if len(sys.argv) == 1:
+        for tool in TOOLS.values():
+            print(f"{tool.name}: {json.dumps(tool.parameters()['properties'])}")
+        return
+    name, pairs = sys.argv[1], sys.argv[2:]
+    arguments = {}
+    for pair in pairs:  # "year=2026" -> {"year": 2026}
+        key, _, value = pair.partition("=")
+        arguments[key] = int(value) if value.isdigit() else value
+    with read_only(create_db_engine(get_settings())) as connection:
+        try:
+            print(json.dumps(call_tool(connection, name, arguments), indent=2, ensure_ascii=False))
+        except ToolError as error:
+            raise SystemExit(str(error)) from None
+
+
+if __name__ == "__main__":
+    main()
