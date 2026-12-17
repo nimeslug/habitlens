@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     postgres_host: str = "localhost"
     postgres_port: int = 5432
     data_dir: Path = Path("data")  # fotoğraflar ve kişisel CSV'ler (gitignore)
+    ollama_host: str = "http://127.0.0.1:11434"  # yerel dil modeli sunucusu
+    ollama_model: str = "qwen3.5:4b"
 
     @property
     def database_url(self) -> URL:

@@ -1,0 +1,106 @@
+"""Ajan döngüsü: soru → (araç çağrıları)* → cevap.
+
+1. Modele soru ve araç listesi verilir.
+2. Model ya doğrudan cevap yazar ya da bir veya birkaç araç çağırmak ister.
+3. Araçları biz çalıştırır, sonuçlarını konuşmaya ekleriz ve 2. adıma döneriz.
+4. Model araç çağırmadan cevap yazınca ya da adım sınırına gelince dururuz.
+
+Her araç çağrısı `steps` listesine kaydedilir: cevabın hangi veriye dayandığı
+görülebilir ve değerlendirmede (eval) kullanılabilir.
+"""
+
+import datetime as dt
+import json
+from dataclasses import dataclass, field
+
+from sqlalchemy import Connection
+
+from habitlens.agent.llm import ChatModel
+from habitlens.agent.tools import TOOLS, ToolError, call_tool
+
+SYSTEM_PROMPT = """\
+You are HabitLens, an assistant that answers questions about the user's habit tracker.
+The data comes from monthly paper sheets: daily X marks for habits and a sleep chart.
+
+Rules:
+- Use the tools for every number. Never guess or invent data.
+- If you need a habit id, call list_habits first.
+- Rates can be ranges (rate_min to rate_max) because some marks were uncertain.
+  Say so when they differ.
+- When a result is based on few days, say that it is a small sample.
+- Correlation is not causation: describe patterns, do not claim causes.
+- Answer in the user's language, briefly and clearly.
+Today is {today}.
+"""
+
+
+@dataclass
+class Step:
+    tool: str
+    arguments: dict
+    result: str  # modele verilen metin: JSON sonuç ya da hata mesajı
+    error: bool = False
+
+
+@dataclass
+class Answer:
+    text: str
+    steps: list[Step] = field(default_factory=list)
+    finished: bool = True  # False: adım sınırına gelindi
+
+
+def tool_specs() -> list[dict]:
+    """Araçların, LLM API'lerinin beklediği biçimdeki tanımları."""
+    return [
+        {
+            "type": "function",
+            "function": {
+                "name": tool.name,
+                "description": tool.description,
+                "parameters": tool.parameters(),
+            },
+        }
+        for tool in TOOLS.values()
+    ]
+
+
+def ask(
+    question: str,
+    model: ChatModel,
+    connection: Connection,
+    max_steps: int = 8,
+    today: dt.date | None = None,
+) -> Answer:
+    today = today or dt.date.today()
+    messages = [
+        {"role": "system", "content": SYSTEM_PROMPT.format(today=today.isoformat())},
+        {"role": "user", "content": question},
+    ]
+    specs = tool_specs()
+    steps: list[Step] = []
+
+    for _ in range(max_steps):
+        reply = model.chat(messages, specs)
+        if not reply.tool_calls:
+            return Answer(reply.content.strip(), steps)
+
+        messages.append(
+            {
+                "role": "assistant",
+                "content": reply.content,
+                "tool_calls": [
+                    {"function": {"name": c.name, "arguments": c.arguments}}
+                    for c in reply.tool_calls
+                ],
+            }
+        )
+        for call in reply.tool_calls:
+            try:
+                rows = call_tool(connection, call.name, call.arguments)
+                step = Step(call.name, call.arguments, json.dumps(rows, ensure_ascii=False))
+            except ToolError as error:  # model hatayı görüp düzeltebilsin
+                step = Step(call.name, call.arguments, f"Error: {error}", error=True)
+            steps.append(step)
+            messages.append({"role": "tool", "tool_name": call.name, "content": step.result})
+
+    return Answer("Sorunun cevabını adım sınırı içinde bulamadım.", steps, finished=False)
