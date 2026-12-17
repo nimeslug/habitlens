@@ -24,12 +24,23 @@ The data comes from monthly paper sheets: daily X marks for habits and a sleep c
 
 Rules:
 - Use the tools for every number. Never guess or invent data.
+- When the question asks for a list, include every item the tool returned.
+- Habit names are the user's own labels. Use them exactly as written and never guess
+  what a name or an abbreviation means.
 - If you need a habit id, call list_habits first.
 - Rates can be ranges (rate_min to rate_max) because some marks were uncertain.
   Say so when they differ.
 - When a result is based on few days, say that it is a small sample.
 - Correlation is not causation: describe patterns, do not claim causes.
-- Answer in the user's language, briefly and clearly.
+- Always answer in the language of the question, briefly and clearly.
+
+Tool results are tables: "columns" lists the column names once, then each row in "rows"
+gives the values in the same order.
+
+Month numbers: 1 January/Ocak, 2 February/Şubat, 3 March/Mart, 4 April/Nisan,
+5 May/Mayıs, 6 June/Haziran, 7 July/Temmuz, 8 August/Ağustos, 9 September/Eylül,
+10 October/Ekim, 11 November/Kasım, 12 December/Aralık.
+If a month is named without a year, use the most recent one that has data.
 Today is {today}.
 """
 
@@ -47,6 +58,19 @@ class Answer:
     text: str
     steps: list[Step] = field(default_factory=list)
     finished: bool = True  # False: adım sınırına gelindi
+
+
+def compact(rows: list[dict]) -> str:
+    """Araç sonucunu modele kısa bir biçimde verir: sütun adları bir kez, sonra satırlar.
+
+    [{"habit": "coffee", "rate": 0.9}, {"habit": "exercise", "rate": 0.4}]
+    -> {"columns":["habit","rate"],"rows":[["coffee",0.9],["exercise",0.4]]}
+
+    Her satırda anahtarları tekrar etmemek, uzun sonuçlarda token sayısını yarıya indirir.
+    """
+    columns = list(rows[0]) if rows else []
+    table = {"columns": columns, "rows": [[row[c] for c in columns] for row in rows]}
+    return json.dumps(table, ensure_ascii=False, separators=(",", ":"))
 
 
 def tool_specs() -> list[dict]:
@@ -97,7 +121,7 @@ def ask(
         for call in reply.tool_calls:
             try:
                 rows = call_tool(connection, call.name, call.arguments)
-                step = Step(call.name, call.arguments, json.dumps(rows, ensure_ascii=False))
+                step = Step(call.name, call.arguments, compact(rows))
             except ToolError as error:  # model hatayı görüp düzeltebilsin
                 step = Step(call.name, call.arguments, f"Error: {error}", error=True)
             steps.append(step)

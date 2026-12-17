@@ -20,10 +20,16 @@ def main() -> None:
     parser.add_argument("question")
     parser.add_argument("--think", action="store_true", help="modelin düşünme modunu aç")
     parser.add_argument("--model", help="Ollama model adı (varsayılan: ayarlardaki)")
+    parser.add_argument("--verbose", action="store_true", help="araç sonuçlarını da göster")
     args = parser.parse_args()
 
     settings = get_settings()
-    model = OllamaModel(settings.ollama_host, args.model or settings.ollama_model, args.think)
+    model = OllamaModel(
+        settings.ollama_host,
+        args.model or settings.ollama_model,
+        think=args.think,
+        context=settings.ollama_context,
+    )
     start = time.perf_counter()
     with read_only(create_db_engine(settings)) as connection:
         answer = ask(args.question, model, connection)
@@ -31,6 +37,8 @@ def main() -> None:
     for step in answer.steps:
         mark = "✗" if step.error else "→"
         print(f"{mark} {step.tool}({json.dumps(step.arguments, ensure_ascii=False)})")
+        if args.verbose:
+            print(f"  {step.result}")
     print()
     print(answer.text)
     print(f"\n({time.perf_counter() - start:.1f} sn, {len(answer.steps)} araç çağrısı)")

@@ -5,7 +5,7 @@ import pytest
 from ollama import ChatResponse, Message
 
 from habitlens.agent.llm import OllamaModel, Reply, ToolCall
-from habitlens.agent.loop import ask, tool_specs
+from habitlens.agent.loop import ask, compact, tool_specs
 from habitlens.agent.tools import TOOLS
 from habitlens.demo import load_demo
 from tests.test_views import EXAMPLE
@@ -30,6 +30,15 @@ def connection(session):
     return session.connection()
 
 
+def test_compact_lists_columns_once():
+    rows = [{"habit": "coffee", "rate": 0.9}, {"habit": "exercise", "rate": 0.4}]
+
+    assert compact(rows) == (
+        '{"columns":["habit","rate"],"rows":[["coffee",0.9],["exercise",0.4]]}'
+    )
+    assert compact([]) == '{"columns":[],"rows":[]}'
+
+
 def test_tool_specs_cover_every_tool():
     specs = tool_specs()
 
@@ -52,7 +61,9 @@ def test_a_tool_call_then_an_answer(connection):
     # İkinci çağrıda model, aracın sonucunu görmüş olmalı
     tool_message = model.seen[1][-1]
     assert tool_message["role"] == "tool"
-    assert json.loads(tool_message["content"])[0]["habit"] == "coffee"
+    table = json.loads(tool_message["content"])
+    first = dict(zip(table["columns"], table["rows"][0], strict=True))
+    assert first["habit"] == "coffee"
     assert "2026-04-01" in model.seen[0][0]["content"]  # bugünün tarihi sistem mesajında
 
 
@@ -107,3 +118,4 @@ def test_ollama_replies_are_converted():
     assert reply == Reply("", [ToolCall("month_completion", {"year": 2026, "month": 3})])
     assert model.client.kwargs["model"] == "qwen3.5:4b"
     assert model.client.kwargs["think"] is False
+    assert model.client.kwargs["options"] == {"num_ctx": 16384}

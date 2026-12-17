@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     data_dir: Path = Path("data")  # fotoğraflar ve kişisel CSV'ler (gitignore)
     ollama_host: str = "http://127.0.0.1:11434"  # yerel dil modeli sunucusu
     ollama_model: str = "qwen3.5:4b"
+    ollama_context: int = 16384  # bağlam penceresi (token)
 
     @property
     def database_url(self) -> URL:

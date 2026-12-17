@@ -32,14 +32,22 @@ class ChatModel(Protocol):
 class OllamaModel:
     """Bilgisayarda çalışan Ollama sunucusundaki bir model."""
 
-    def __init__(self, host: str, model: str, think: bool = False):
+    def __init__(self, host: str, model: str, think: bool = False, context: int = 16384):
         self.client = Client(host=host)
         self.model = model
         self.think = think  # "düşünme" modu: daha yavaş, bazen daha isabetli
+        # Bağlam penceresi (token): talimat + araç tanımları + sonuçlar + cevap buna sığmalı.
+        # Ollama'nın varsayılanı küçük (4096); aşılınca en eski mesajlar, yani talimatlar
+        # sessizce kesilir ve cevaplar yarıda kalır.
+        self.context = context
 
     def chat(self, messages: list[dict], tools: list[dict]) -> Reply:
         response = self.client.chat(
-            model=self.model, messages=messages, tools=tools, think=self.think
+            model=self.model,
+            messages=messages,
+            tools=tools,
+            think=self.think,
+            options={"num_ctx": self.context},
         )
         message = response.message
         calls = [
