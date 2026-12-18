@@ -79,6 +79,7 @@ def test_run_eval_end_to_end(session):
 
     results = run_eval([CASE], model, session.connection())
 
-    assert [(r.case, r.passed, r.tools) for r in results] == [
-        ("top_habit", True, ["month_completion"])
+    assert [(r.case, r.passed) for r in results] == [("top_habit", True)]
+    assert results[0].steps == [
+        {"tool": "month_completion", "arguments": {"year": 2026, "month": 3}}
     ]

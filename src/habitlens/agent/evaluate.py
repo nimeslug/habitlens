@@ -23,7 +23,7 @@ import yaml
 from sqlalchemy import Connection
 
 from habitlens.agent.llm import ChatModel
-from habitlens.agent.loop import Answer, ask
+from habitlens.agent.loop import Answer, Step, ask
 
 CASES = Path("evals/agent_cases.yaml")
 RESULTS = Path("evals/results")
@@ -95,8 +95,20 @@ class Result:
     passed: bool
     failures: list[str]
     seconds: float
-    tools: list[str]
+    steps: list[dict]  # her araç çağrısı: araç, argümanlar ve varsa hata mesajı
     answer: str
+
+
+def _step(step: Step) -> dict:
+    record = {"tool": step.tool, "arguments": step.arguments}
+    if step.error:
+        record["error"] = step.result
+    return record
+
+
+def _describe(record: dict) -> str:
+    call = f"{record['tool']}({json.dumps(record['arguments'], ensure_ascii=False)})"
+    return f"✗ {call}: {record['error']}" if "error" in record else f"→ {call}"
 
 
 def run_eval(
@@ -109,8 +121,8 @@ def run_eval(
             answer = ask(case.question, model, connection, today=TODAY)
             seconds = time.perf_counter() - start
             g = grade(case, answer)
-            tools = [s.tool + ("✗" if s.error else "") for s in answer.steps]
-            results.append(Result(case.id, run, g.passed, g.failures, seconds, tools, answer.text))
+            steps = [_step(s) for s in answer.steps]
+            results.append(Result(case.id, run, g.passed, g.failures, seconds, steps, answer.text))
             print(f"{'✓' if g.passed else '✗'} {case.id} #{run} ({seconds:.0f} sn)", flush=True)
     return results
 
@@ -156,7 +168,10 @@ def main() -> None:
     print(summary(results))
     for r in results:
         if not r.passed:
-            print(f"\n✗ {r.case} #{r.run}: {'; '.join(r.failures)}  araçlar: {r.tools}")
+            print(f"\n✗ {r.case} #{r.run}: {'; '.join(r.failures)}")
+            for record in r.steps:
+                print(f"    {_describe(record)}")
+            print(f"    cevap: {r.answer[:300]}")
 
     RESULTS.mkdir(parents=True, exist_ok=True)
     target = RESULTS / f"{name.replace(':', '-')}{'-think' if args.think else ''}.json"
