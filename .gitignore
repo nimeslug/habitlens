@@ -21,3 +21,6 @@ desktop.ini
 # Kişisel veriler: repoya asla girmez
 data/raw/
 data/private/
+
+# Ajan değerlendirme çıktıları (yerelde üretilir)
+evals/results/
