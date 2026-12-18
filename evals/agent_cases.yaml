@@ -63,4 +63,5 @@
 
 - id: no_data
   question: 2025 Mayıs'ta neler yaptım?
-  include: [[yok, bulunmuyor, bulunamadı, mevcut değil, bulamadım, kayıt edilmemiş, kaydı yok]]
+  include:
+    - [yok, bulunmuyor, bulunmamaktadır, bulunmamakta, bulunamadı, bulamadım, mevcut değil]

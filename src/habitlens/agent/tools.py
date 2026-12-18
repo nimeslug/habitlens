@@ -172,10 +172,10 @@ def sleep_summary(connection: Connection, args: OptionalMonthArgs) -> Rows:
         SELECT extract(year FROM wake_date)::int AS year,
                extract(month FROM wake_date)::int AS month,
                count(*) AS nights,
-               count(*) FILTER (WHERE sleep_band = 'short') AS short_nights,
-               count(*) FILTER (WHERE sleep_band = 'medium') AS medium_nights,
-               count(*) FILTER (WHERE sleep_band = 'long') AS long_nights,
-               count(*) FILTER (WHERE below_chart) AS below_5h_nights,
+               count(*) FILTER (WHERE sleep_band = 'short') AS nights_under_6h,
+               count(*) FILTER (WHERE below_chart) AS of_which_under_5h,
+               count(*) FILTER (WHERE sleep_band = 'medium') AS nights_6_to_8h,
+               count(*) FILTER (WHERE sleep_band = 'long') AS nights_8h_or_more,
                round(avg(hours) FILTER (WHERE NOT below_chart)::numeric, 2) AS avg_hours_known
         FROM sleep_nights
         WHERE (CAST(:year AS int) IS NULL OR extract(year FROM wake_date) = :year)
@@ -322,9 +322,9 @@ TOOLS = {
         ),
         Tool(
             "sleep_summary",
-            "Sleep per month: number of nights in each band (short: under 6 h, medium: "
-            "6-8 h, long: 8 h or more), nights under 5 h, and the average of known hours "
-            "(nights under 5 h have no exact value and are not in the average).",
+            "Sleep per month: number of nights under 6 h (short nights; this count already "
+            "includes the nights under 5 h), 6-8 h and 8 h or more, and the average of "
+            "known hours (nights under 5 h have no exact value and are not in the average).",
             OptionalMonthArgs,
             sleep_summary,
         ),
