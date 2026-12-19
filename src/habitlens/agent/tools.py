@@ -66,8 +66,10 @@ class NoArgs(BaseModel):
 
 
 class MonthArgs(BaseModel):
-    year: int = Field(description="Year, e.g. 2026")
     month: int = Field(ge=1, le=12, description="Month number, 1-12")
+    year: int | None = Field(
+        default=None, description="Year; omit it to use the latest year with this month"
+    )
 
 
 class HabitArgs(BaseModel):
@@ -117,7 +119,15 @@ def list_months(connection: Connection, _: NoArgs) -> Rows:
     )
 
 
+def _months_with_data(connection: Connection) -> str:
+    rows = connection.execute(text("SELECT year, month FROM months ORDER BY year, month"))
+    return ", ".join(f"{year}-{month:02d}" for year, month in rows)
+
+
 def month_completion(connection: Connection, args: MonthArgs) -> Rows:
+    year = args.year or connection.scalar(  # yıl verilmediyse bu ayın en son yılı
+        text("SELECT max(year) FROM months WHERE month = :month"), {"month": args.month}
+    )
     rows = _rows(
         connection,
         """
@@ -128,11 +138,14 @@ def month_completion(connection: Connection, args: MonthArgs) -> Rows:
         WHERE c.year = :year AND c.month = :month
         ORDER BY c.rate_min DESC, d.name
         """,
-        year=args.year,
+        year=year,
         month=args.month,
     )
     if not rows:
-        raise ToolError(f"No data for {args.year}-{args.month:02d}. Call list_months.")
+        missing = f"{year}-{args.month:02d}" if year else f"month {args.month:02d} in any year"
+        raise ToolError(
+            f"No data for {missing}. Months with data: {_months_with_data(connection)}."
+        )
     return rows
 
 

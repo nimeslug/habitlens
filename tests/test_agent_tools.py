@@ -58,6 +58,12 @@ def test_month_completion(connection):
     json.dumps(rows)  # sonuç JSON'a çevrilebilmeli (Decimal ya da tarih kalmamalı)
 
 
+def test_month_without_a_year_uses_the_latest_one(connection):
+    with_year = call_tool(connection, "month_completion", {"year": 2026, "month": 3})
+
+    assert call_tool(connection, "month_completion", {"month": 3}) == with_year
+
+
 def test_habit_history_and_streaks(connection):
     history = call_tool(connection, "habit_history", {"habit": "exercise"})
     streaks = call_tool(connection, "longest_streaks", {"habit": "exercise"})
@@ -115,7 +121,8 @@ def test_short_sleep_after_habits_compares_done_and_not_done(connection):
     [
         ("drop_tables", {}, "Unknown tool"),
         ("month_completion", {"year": 2026, "month": 13}, "Invalid arguments"),
-        ("month_completion", {"year": 2025, "month": 1}, "No data for 2025-01"),
+        ("month_completion", {"year": 2025, "month": 1}, "Months with data: 2026-01, 2026-02"),
+        ("month_completion", {"month": 7}, "No data for month 07 in any year"),
         ("habit_history", {"habit": "flying"}, "Unknown habit 'flying'"),
     ],
 )

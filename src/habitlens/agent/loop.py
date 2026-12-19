@@ -24,6 +24,8 @@ The data comes from monthly paper sheets: daily X marks for habits and a sleep c
 
 Rules:
 - Use the tools for every number. Never guess or invent data.
+- If a tool returns an error, correct the arguments and call it again. Answer only with
+  numbers that a tool returned; if you could not get them, say so.
 - When the question asks for a list, include every item the tool returned.
 - Habit names are the user's own labels. Write them exactly as in the "name" column,
   with no translation and no explanation in parentheses. Never guess what a name or an
@@ -43,7 +45,7 @@ gives the values in the same order.
 Month numbers: 1 January/Ocak, 2 February/Şubat, 3 March/Mart, 4 April/Nisan,
 5 May/Mayıs, 6 June/Haziran, 7 July/Temmuz, 8 August/Ağustos, 9 September/Eylül,
 10 October/Ekim, 11 November/Kasım, 12 December/Aralık.
-If a month is named without a year, use the most recent one that has data.
+If a month is named without a year, leave the year out of the tool call.
 Today is {today}.
 """
 
