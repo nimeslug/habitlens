@@ -193,6 +193,6 @@ python -m habitlens.agent.evaluate --repeats 3
 - [x] Photo reader and its evaluation
 - [x] API, Docker, review UI
 - [x] AI agent: natural-language questions answered with the SQL views as tools
-- [ ] Agent in the web UI
+- [x] Agent in the web UI
 - [ ] RAG over the monthly notes with pgvector
 - [ ] Learned cell and sleep classifiers, compared with the rule-based reader

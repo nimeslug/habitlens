@@ -58,6 +58,19 @@ export interface AcceptResult {
   unresolved: string[]
 }
 
+export interface AgentStep {
+  tool: string
+  arguments: Record<string, unknown>
+  error: boolean
+}
+
+export interface AgentAnswer {
+  answer: string
+  steps: AgentStep[] // cevabın hangi veriye dayandığı
+  finished: boolean // false: ajan adım sınırına geldi
+  seconds: number
+}
+
 // Hata cevabındaki açıklamayı (FastAPI: {"detail": ...}) kullanıcıya gösterilecek metne çevirir.
 async function errorMessage(response: Response): Promise<string> {
   try {
@@ -130,4 +143,9 @@ export function acceptDraft(year: number, month: number): Promise<AcceptResult> 
 
 export function overlayUrl(year: number, month: number): string {
   return `/api/drafts/${year}/${month}/image`
+}
+
+// Ajana doğal dilde soru sorar. Cevap birkaç saniye ile yarım dakika arası sürebilir.
+export function askAgent(question: string): Promise<AgentAnswer> {
+  return send('POST', '/ask', { question })
 }

@@ -19,6 +19,9 @@ services:
     env_file: .env
     environment:
       POSTGRES_HOST: db  # konteynerler birbirine servis adıyla ulaşır
+      OLLAMA_HOST: http://host.docker.internal:11434  # Ollama konteynerde değil, bilgisayarda
+    extra_hosts:
+      - "host.docker.internal:host-gateway"  # Linux'ta da bu ad bilgisayarı göstersin
     ports:
       - "8000:8000"
     volumes:

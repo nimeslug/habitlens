@@ -173,3 +173,46 @@ p.warning {
 button.danger {
   color: #cf222e;
 }
+
+/* --- Sor (ajan) --- */
+
+form.ask {
+  display: flex;
+  gap: 0.5rem;
+}
+
+form.ask input {
+  flex: 1;
+  padding: 0.5rem;
+  font: inherit;
+}
+
+.examples {
+  font-size: 0.9rem;
+  color: #57606a;
+}
+
+.examples button.link {
+  margin-right: 0.75rem;
+  font-size: inherit;
+}
+
+.answer {
+  padding: 1rem;
+  background: white;
+  border: 1px solid #d0d7de;
+}
+
+/* Model satır sonlarıyla ve listelerle yazıyor: olduğu gibi göster */
+.answer-text {
+  white-space: pre-wrap;
+}
+
+.steps {
+  font-family: ui-monospace, monospace;
+  font-size: 0.85rem;
+}
+
+.steps .error {
+  color: #cf222e;
+}
