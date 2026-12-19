@@ -142,12 +142,57 @@ $env:POSTGRES_DB = "habitlens_demo"; $env:DATA_DIR = "data/demo"
 uvicorn habitlens.api:app --port 8000
 ```
 
+## Ask the data (AI agent)
+
+A local language model (qwen3.5:4b through [Ollama](https://ollama.com)) answers
+questions in natural language. It never writes SQL: it picks one of eight read-only
+tools (monthly completion, habit history, streaks, sleep summaries and comparisons),
+we run the tool, and the model writes the answer from the result. The data never
+leaves the computer.
+
+```powershell
+ollama pull qwen3.5:4b
+python -m habitlens.agent "Mart ayında en çok hangi alışkanlığı yaptım?"
+```
+
+### Evaluation
+
+Twelve questions with known answers on the synthetic demo data
+([`evals/agent_cases.yaml`](evals/agent_cases.yaml)), each asked three times. Every
+answer is graded automatically: the right tool was called, the expected values appear
+in the answer, and it is in the language of the question.
+
+| Change | Score |
+|---|---|
+| First version | 30/36 (83%) |
+| The year became optional, error messages list the valid months, the model is told to retry after a tool error | 35/36 (97%) |
+
+The one remaining failure was a correct answer reached through a different tool; the
+grader now accepts both. About 13 s per question on a laptop GPU (RTX 3050).
+
+What made the difference was mostly tool design, not prompting:
+
+- **Context window.** Ollama's default of 4k tokens silently cut the system prompt and
+  the answers. The agent now asks for 16k and sends tool results as compact tables.
+- **Computation in SQL, not in the model.** Comparisons such as "done less after short
+  sleep" come from the tool, with the direction written out in an `effect` column,
+  because small models misread signs and percentages.
+- **Unambiguous outputs.** Renaming `short_nights` / `below_5h_nights` to
+  `nights_under_6h` / `of_which_under_5h` fixed a question the model always got wrong.
+- **Error analysis before changes.** Looking at failed answers showed that two of the
+  failures were the grader's fault, not the model's.
+
+```powershell
+python -m habitlens.demo
+python -m habitlens.agent.evaluate --repeats 3
+```
 ## Roadmap
 
 - [x] Database schema, habit definitions, CSV import
 - [x] SQL analysis views
 - [x] Photo reader and its evaluation
 - [x] API, Docker, review UI
-- [ ] AI agent: natural-language questions answered with the SQL views as tools
+- [x] AI agent: natural-language questions answered with the SQL views as tools
+- [ ] Agent in the web UI
 - [ ] RAG over the monthly notes with pgvector
 - [ ] Learned cell and sleep classifiers, compared with the rule-based reader

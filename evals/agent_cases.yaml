@@ -33,7 +33,7 @@
 
 - id: trend
   question: Egzersiz aydan aya nasıl değişti?
-  tools: [[habit_history]]
+  tools: [[habit_history, month_completion]]
   include: [["11", "35", "35,5", "35.5"], ["16", "67", "66,7", "66.7"], ["13", "42", "41,9", "41.9"]]
 
 - id: longest_streak
