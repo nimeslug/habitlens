@@ -2,6 +2,7 @@
 
 import datetime as dt
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     CheckConstraint,
     Date,
@@ -17,6 +18,8 @@ from sqlalchemy import (
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 from habitlens.domain.cnf import Clauses
+
+EMBEDDING_DIM = 1024  # bge-m3'ün vektör boyutu; model değişirse migration da değişmeli
 
 # Kısıtlara (unique, foreign key...) tutarlı isimler verir; migration'ların
 # her bilgisayarda aynı sonucu üretmesi için gerekli.
@@ -246,3 +249,24 @@ class SleepRecord(Base):
     def night_start(self) -> dt.date:
         """Uykuya yatılan gün."""
         return self.day.date - dt.timedelta(days=1)
+
+
+class Document(Base):
+    """Anlamsal arama için bir metin ve onun vektörü (embedding).
+
+    kind: "note" (ayın notu, ref "2026-03") ya da "habit" (tanım, ref slug).
+    Vektörler veriden yeniden üretilebilir: `python -m habitlens.rag index`.
+    """
+
+    __tablename__ = "documents"
+    __table_args__ = (
+        UniqueConstraint("kind", "ref"),
+        CheckConstraint("kind IN ('note', 'habit')", name="kind_valid"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(16))
+    ref: Mapped[str] = mapped_column(String(64))
+    text: Mapped[str] = mapped_column(Text)
+    model: Mapped[str] = mapped_column(String(64))  # vektörü üreten model
+    embedding: Mapped[list[float]] = mapped_column(Vector(EMBEDDING_DIM))

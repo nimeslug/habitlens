@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     ollama_host: str = "http://127.0.0.1:11434"  # yerel dil modeli sunucusu
     ollama_model: str = "qwen3.5:4b"
     ollama_context: int = 16384  # bağlam penceresi (token)
+    embedding_model: str = "bge-m3"  # anlamsal arama için; çok dilli
 
     @property
     def database_url(self) -> URL:

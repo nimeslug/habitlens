@@ -19,6 +19,7 @@ dependencies = [
     "fastapi>=0.115",
     "uvicorn[standard]>=0.30",
     "ollama>=0.6",
+    "pgvector>=0.4",
 ]
 
 [project.optional-dependencies]
