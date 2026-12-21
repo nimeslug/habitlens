@@ -67,8 +67,11 @@ def contains(answer: str, text: str) -> bool:
 
 
 def looks_turkish(answer: str) -> bool:
+    """Kaba bir sezgisel kural: Türkçe harf var ya da hiç İngilizce kelime yok,
+    ve İngilizce kelime sayısı az. "7,23 saat uyudunuz" Türkçe harf içermez ama Türkçedir."""
+    english = len(_ENGLISH_WORDS.findall(answer))
     has_letters = any(ch in _TURKISH_LETTERS for ch in answer)
-    return has_letters and len(_ENGLISH_WORDS.findall(answer)) < 3
+    return english < 3 and (has_letters or english == 0)
 
 
 def grade(case: Case, answer: Answer) -> Grade:

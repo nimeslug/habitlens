@@ -178,7 +178,7 @@ in the answer, and it is in the language of the question.
 |---|---|---|
 | First version | 12 | 30/36 (83%) |
 | The year became optional, error messages list the valid months, the model is told to retry after a tool error | 12 | 35/36 (97%) |
-| Two semantic search tools, two questions about them | 14 | 38/42 |
+| Two semantic search tools, two questions about them | 14 | 38/42 (90%) |
 
 About 10-15 s per question on a laptop GPU (RTX 3050). With three runs per question,
 a difference of one or two answers is within noise.

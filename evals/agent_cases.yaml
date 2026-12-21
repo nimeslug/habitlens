@@ -29,7 +29,7 @@
 - id: uncertain_range
   question: Ocak'ta Over 2 L water oranı neydi?
   tools: [[month_completion, habit_history]]
-  include: [["52", "51,6", "51.6"], ["55", "54,8", "54.8"]]
+  include: [["52", "51,6", "51.6", "0.516", "0,516"], ["55", "54,8", "54.8", "0.548", "0,548"]]
 
 - id: trend
   question: Egzersiz aydan aya nasıl değişti?

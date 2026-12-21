@@ -27,6 +27,7 @@ def test_text_matching_ignores_case():
 
 def test_turkish_detection():
     assert looks_turkish("Mart'ta en çok Coffee alışkanlığını yaptın.")
+    assert looks_turkish("Ocak 2026'da ortalamada 7,23 saat uyudunuz.")  # Türkçe harf yok
     assert not looks_turkish("The habits you did most after short nights were Coffee.")
 
 
