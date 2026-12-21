@@ -7,8 +7,8 @@ HabitLens turns photos of a paper habit tracker into a queryable database.
 Every month I fill in a printed sheet by hand: 12 habits × 31 days of X marks, a
 "Total Points" row, a sleep chart and a short note. HabitLens reads the photo with
 computer vision, lets me review the result in a web UI, stores it in PostgreSQL and
-analyzes it with SQL. The next step is an AI agent that answers questions about the
-data in natural language.
+analyzes it with SQL. A local AI agent answers questions about the data in natural
+language.
 
 ![Monthly completion rates in the HabitLens web UI (synthetic demo data)](docs/screenshot.png)
 
@@ -26,7 +26,7 @@ flowchart LR
     review --> db[(PostgreSQL<br/>+ SQL views)]
     db --> api[FastAPI]
     api --> ui[React UI]
-    api -.-> agent[AI agent<br/>planned]
+    api --> agent[AI agent<br/>local LLM + tools]
 ```
 
 1. **Read** (`habitlens.vision`): OpenCV finds the two tables, corrects the
@@ -145,30 +145,43 @@ uvicorn habitlens.api:app --port 8000
 ## Ask the data (AI agent)
 
 A local language model (qwen3.5:4b through [Ollama](https://ollama.com)) answers
-questions in natural language. It never writes SQL: it picks one of eight read-only
-tools (monthly completion, habit history, streaks, sleep summaries and comparisons),
-we run the tool, and the model writes the answer from the result. The data never
-leaves the computer.
+questions in natural language. It never writes SQL: it picks one of ten read-only
+tools, we run the tool, and the model writes the answer from the result. The data
+never leaves the computer.
+
+- **Eight SQL tools:** monthly completion, habit history, streaks, sleep summaries and
+  sleep/habit comparisons.
+- **Two semantic search tools (RAG):** the monthly notes and the habit names are
+  embedded with [bge-m3](https://ollama.com/library/bge-m3), a multilingual model, and
+  stored in PostgreSQL with pgvector. A Turkish question ("dinlenmek") finds an English
+  note ("Rest is part of the plan.") without a shared word. The model decides when to
+  search, instead of every question being stuffed with notes.
 
 ```powershell
 ollama pull qwen3.5:4b
+ollama pull bge-m3
+python -m habitlens.rag index
 python -m habitlens.agent "Mart ayında en çok hangi alışkanlığı yaptım?"
 ```
 
+The same agent is behind the **Sor** (Ask) page of the web UI, which also shows the
+tool calls each answer is based on.
+
 ### Evaluation
 
-Twelve questions with known answers on the synthetic demo data
+Questions with known answers on the synthetic demo data
 ([`evals/agent_cases.yaml`](evals/agent_cases.yaml)), each asked three times. Every
 answer is graded automatically: the right tool was called, the expected values appear
 in the answer, and it is in the language of the question.
 
-| Change | Score |
-|---|---|
-| First version | 30/36 (83%) |
-| The year became optional, error messages list the valid months, the model is told to retry after a tool error | 35/36 (97%) |
+| Change | Questions | Score |
+|---|---|---|
+| First version | 12 | 30/36 (83%) |
+| The year became optional, error messages list the valid months, the model is told to retry after a tool error | 12 | 35/36 (97%) |
+| Two semantic search tools, two questions about them | 14 | 38/42 |
 
-The one remaining failure was a correct answer reached through a different tool; the
-grader now accepts both. About 13 s per question on a laptop GPU (RTX 3050).
+About 10-15 s per question on a laptop GPU (RTX 3050). With three runs per question,
+a difference of one or two answers is within noise.
 
 What made the difference was mostly tool design, not prompting:
 
@@ -179,13 +192,20 @@ What made the difference was mostly tool design, not prompting:
   because small models misread signs and percentages.
 - **Unambiguous outputs.** Renaming `short_nights` / `below_5h_nights` to
   `nights_under_6h` / `of_which_under_5h` fixed a question the model always got wrong.
-- **Error analysis before changes.** Looking at failed answers showed that two of the
+- **Error analysis before changes.** Looking at failed answers showed that several
   failures were the grader's fault, not the model's.
+
+**Limits.** Open-ended, interpretive questions ("which month was the hardest?") are
+still hard for a 4B model: it makes many tool calls and can mix up months. More tools
+also mean more chances to pick the wrong one or to announce a tool call instead of
+making it.
 
 ```powershell
 python -m habitlens.demo
+python -m habitlens.rag index --demo
 python -m habitlens.agent.evaluate --repeats 3
 ```
+
 ## Roadmap
 
 - [x] Database schema, habit definitions, CSV import
@@ -194,5 +214,5 @@ python -m habitlens.agent.evaluate --repeats 3
 - [x] API, Docker, review UI
 - [x] AI agent: natural-language questions answered with the SQL views as tools
 - [x] Agent in the web UI
-- [ ] RAG over the monthly notes with pgvector
+- [x] RAG over the monthly notes with pgvector
 - [ ] Learned cell and sleep classifiers, compared with the rule-based reader
