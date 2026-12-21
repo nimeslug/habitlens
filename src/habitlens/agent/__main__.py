@@ -13,6 +13,7 @@ from habitlens.agent.loop import ask
 from habitlens.agent.tools import read_only
 from habitlens.config import get_settings
 from habitlens.db import create_db_engine
+from habitlens.rag import OllamaEmbedder
 
 
 def main() -> None:
@@ -32,7 +33,8 @@ def main() -> None:
     )
     start = time.perf_counter()
     with read_only(create_db_engine(settings)) as connection:
-        answer = ask(args.question, model, connection)
+        embedder = OllamaEmbedder(settings.ollama_host, settings.embedding_model)
+        answer = ask(args.question, model, connection, embedder=embedder)
 
     for step in answer.steps:
         mark = "✗" if step.error else "→"

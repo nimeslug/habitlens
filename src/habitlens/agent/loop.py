@@ -16,7 +16,8 @@ from dataclasses import dataclass, field
 from sqlalchemy import Connection
 
 from habitlens.agent.llm import ChatModel
-from habitlens.agent.tools import TOOLS, ToolError, call_tool
+from habitlens.agent.tools import ToolError, available_tools, call_tool
+from habitlens.rag import Embedder
 
 SYSTEM_PROMPT = """\
 You are HabitLens, an assistant that answers questions about the user's habit tracker.
@@ -78,7 +79,7 @@ def compact(rows: list[dict]) -> str:
     return json.dumps(table, ensure_ascii=False, separators=(",", ":"))
 
 
-def tool_specs() -> list[dict]:
+def tool_specs(embedder: Embedder | None = None) -> list[dict]:
     """Araçların, LLM API'lerinin beklediği biçimdeki tanımları."""
     return [
         {
@@ -89,7 +90,7 @@ def tool_specs() -> list[dict]:
                 "parameters": tool.parameters(),
             },
         }
-        for tool in TOOLS.values()
+        for tool in available_tools(embedder)
     ]
 
 
@@ -99,13 +100,14 @@ def ask(
     connection: Connection,
     max_steps: int = 8,
     today: dt.date | None = None,
+    embedder: Embedder | None = None,  # verilirse notlarda anlamsal arama da yapılabilir
 ) -> Answer:
     today = today or dt.date.today()
     messages = [
         {"role": "system", "content": SYSTEM_PROMPT.format(today=today.isoformat())},
         {"role": "user", "content": question},
     ]
-    specs = tool_specs()
+    specs = tool_specs(embedder)
     steps: list[Step] = []
 
     for _ in range(max_steps):
@@ -125,7 +127,7 @@ def ask(
         )
         for call in reply.tool_calls:
             try:
-                rows = call_tool(connection, call.name, call.arguments)
+                rows = call_tool(connection, call.name, call.arguments, embedder)
                 step = Step(call.name, call.arguments, compact(rows))
             except ToolError as error:  # model hatayı görüp düzeltebilsin
                 step = Step(call.name, call.arguments, f"Error: {error}", error=True)

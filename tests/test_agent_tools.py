@@ -6,6 +6,8 @@ from sqlalchemy.exc import DBAPIError
 
 from habitlens.agent.tools import TOOLS, ToolError, call_tool, read_only
 from habitlens.demo import load_demo
+from habitlens.rag import index
+from tests.test_rag import FakeEmbedder
 from tests.test_views import EXAMPLE
 
 pytestmark = pytest.mark.integration
@@ -134,3 +136,20 @@ def test_bad_calls_explain_what_went_wrong(connection, name, arguments, message)
 def test_read_only_connection_cannot_write(engine):
     with read_only(engine) as connection, pytest.raises(DBAPIError, match="read-only"):
         connection.execute(text("CREATE TABLE should_not_exist (id int)"))
+
+
+def test_semantic_search_needs_an_embedder(connection):
+    with pytest.raises(ToolError, match="Unknown tool 'search_notes'"):
+        call_tool(connection, "search_notes", {"query": "rest"})
+
+
+def test_search_notes_and_habits_by_meaning(session, connection):
+    embedder = FakeEmbedder()  # kelime torbası: ortak kelimeler = yakın anlam
+    index(session, embedder)
+
+    notes = call_tool(connection, "search_notes", {"query": "a plan to rest"}, embedder)
+    habits = call_tool(connection, "find_habits", {"query": "workout"}, embedder)
+
+    assert notes[0]["month"] == "2026-01"
+    assert notes[0]["note"] == "Rest is part of the plan."
+    assert habits[0]["habit"] == "exercise"

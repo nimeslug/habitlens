@@ -7,6 +7,7 @@ değişikliğin işe yaradığını kanıtlamaz; bu yüzden:
 * Her soru birkaç kez sorulur; sonuç bir başarı oranıdır.
 
     python -m habitlens.demo                                # bir kez: demo veritabanı
+    python -m habitlens.rag index --demo                    # ve notların vektörleri
     python -m habitlens.agent.evaluate                      # varsayılan model
     python -m habitlens.agent.evaluate --model qwen3.5:9b --repeats 3 --think
 """
@@ -24,6 +25,7 @@ from sqlalchemy import Connection
 
 from habitlens.agent.llm import ChatModel
 from habitlens.agent.loop import Answer, Step, ask
+from habitlens.rag import Embedder
 
 CASES = Path("evals/agent_cases.yaml")
 RESULTS = Path("evals/results")
@@ -112,13 +114,17 @@ def _describe(record: dict) -> str:
 
 
 def run_eval(
-    cases: list[Case], model: ChatModel, connection: Connection, repeats: int = 1
+    cases: list[Case],
+    model: ChatModel,
+    connection: Connection,
+    repeats: int = 1,
+    embedder: Embedder | None = None,
 ) -> list[Result]:
     results = []
     for case in cases:
         for run in range(1, repeats + 1):
             start = time.perf_counter()
-            answer = ask(case.question, model, connection, today=TODAY)
+            answer = ask(case.question, model, connection, today=TODAY, embedder=embedder)
             seconds = time.perf_counter() - start
             g = grade(case, answer)
             steps = [_step(s) for s in answer.steps]
@@ -147,6 +153,7 @@ def main() -> None:
     from habitlens.config import get_settings
     from habitlens.db import create_db_engine
     from habitlens.demo import demo_settings
+    from habitlens.rag import OllamaEmbedder
 
     parser = argparse.ArgumentParser(description="Ajanı demo verisiyle değerlendir")
     parser.add_argument("--model", help="Ollama model adı (varsayılan: ayarlardaki)")
@@ -161,7 +168,8 @@ def main() -> None:
     cases = [c for c in load_cases() if args.only in (None, c.id)]
 
     with read_only(create_db_engine(demo_settings(settings))) as connection:
-        results = run_eval(cases, model, connection, args.repeats)
+        embedder = OllamaEmbedder(settings.ollama_host, settings.embedding_model)
+        results = run_eval(cases, model, connection, args.repeats, embedder)
 
     print()
     print(f"Model: {name}{' (think)' if args.think else ''}")

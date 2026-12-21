@@ -26,6 +26,8 @@ from decimal import Decimal
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import Connection, Engine, text
 
+from habitlens.rag import Embedder, search
+
 
 class ToolError(Exception):
     """Araç çağrılamadı. Mesaj modele geri verilir, bu yüzden açık ve yol gösterici olmalı."""
@@ -281,6 +283,23 @@ def short_sleep_after_habits(connection: Connection, args: OptionalHabitArgs) ->
     )
 
 
+# --- Anlamsal arama (embedding modeli gerekir) ----------------------------------
+
+
+class SearchArgs(BaseModel):
+    query: str = Field(min_length=1, description="What to look for, in any language")
+
+
+def search_notes(connection: Connection, args: SearchArgs, embedder: Embedder) -> Rows:
+    rows = search(connection, embedder, args.query, kind="note")
+    return [{"month": r["ref"], "note": r["text"], "similarity": r["similarity"]} for r in rows]
+
+
+def find_habits(connection: Connection, args: SearchArgs, embedder: Embedder) -> Rows:
+    rows = search(connection, embedder, args.query, kind="habit")
+    return [{"habit": r["ref"], "name": r["text"], "similarity": r["similarity"]} for r in rows]
+
+
 # --- Kayıt --------------------------------------------------------------------
 
 
@@ -289,7 +308,8 @@ class Tool:
     name: str
     description: str
     args: type[BaseModel]
-    run: Callable[[Connection, BaseModel], Rows]
+    run: Callable[..., Rows]
+    semantic: bool = False  # True: embedding modeli gerekir, run(connection, args, embedder)
 
     def parameters(self) -> dict:
         """Argümanların JSON Schema'sı: LLM API'leri araçları bu biçimde ister."""
@@ -359,20 +379,45 @@ TOOLS = {
             OptionalHabitArgs,
             short_sleep_after_habits,
         ),
+        Tool(
+            "search_notes",
+            "Search the handwritten monthly notes by meaning (any language). Use it for "
+            "questions about mood, motivation, themes or what a month was like. similarity: "
+            "1 means the same meaning; below about 0.5 the note is probably unrelated.",
+            SearchArgs,
+            search_notes,
+            semantic=True,
+        ),
+        Tool(
+            "find_habits",
+            "Find habit ids by meaning when the user names a habit in their own words or "
+            "language, e.g. 'spor' -> exercise. Returns the closest habits with similarity.",
+            SearchArgs,
+            find_habits,
+            semantic=True,
+        ),
     ]
 }
 
 
-def call_tool(connection: Connection, name: str, arguments: dict) -> Rows:
+def available_tools(embedder: Embedder | None) -> list[Tool]:
+    """Anlamsal arama araçları sadece bir embedding modeli varsa sunulur."""
+    return [tool for tool in TOOLS.values() if embedder is not None or not tool.semantic]
+
+
+def call_tool(
+    connection: Connection, name: str, arguments: dict, embedder: Embedder | None = None
+) -> Rows:
     """Modelin istediği aracı doğrulanmış argümanlarla çalıştırır."""
-    tool = TOOLS.get(name)
+    tools = {tool.name: tool for tool in available_tools(embedder)}
+    tool = tools.get(name)
     if tool is None:
-        raise ToolError(f"Unknown tool '{name}'. Available: {', '.join(TOOLS)}.")
+        raise ToolError(f"Unknown tool '{name}'. Available: {', '.join(tools)}.")
     try:
         args = tool.args.model_validate(arguments)
     except ValidationError as error:
         raise ToolError(f"Invalid arguments for {name}: {error}") from None
-    return tool.run(connection, args)
+    return tool.run(connection, args, embedder) if tool.semantic else tool.run(connection, args)
 
 
 @contextmanager

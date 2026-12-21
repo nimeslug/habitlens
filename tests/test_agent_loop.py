@@ -8,6 +8,7 @@ from habitlens.agent.llm import OllamaModel, Reply, ToolCall
 from habitlens.agent.loop import ask, compact, tool_specs
 from habitlens.agent.tools import TOOLS
 from habitlens.demo import load_demo
+from tests.test_rag import FakeEmbedder
 from tests.test_views import EXAMPLE
 
 
@@ -40,10 +41,12 @@ def test_compact_lists_columns_once():
 
 
 def test_tool_specs_cover_every_tool():
-    specs = tool_specs()
+    with_search = [s["function"]["name"] for s in tool_specs(FakeEmbedder())]
+    without = [s["function"]["name"] for s in tool_specs()]
 
-    assert [s["function"]["name"] for s in specs] == list(TOOLS)
-    assert all(s["type"] == "function" for s in specs)
+    assert with_search == list(TOOLS)
+    assert without == [name for name in TOOLS if name not in {"search_notes", "find_habits"}]
+    assert all(s["type"] == "function" for s in tool_specs())
 
 
 @pytest.mark.integration

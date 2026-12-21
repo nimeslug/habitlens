@@ -65,3 +65,13 @@
   question: 2025 Mayıs'ta neler yaptım?
   include:
     - [yok, bulunmuyor, bulunmamaktadır, bulunmamakta, bulunamadı, bulamadım, mevcut değil]
+
+- id: note_search
+  question: Hangi ayın notu dinlenmekle ilgili?
+  tools: [[search_notes]]
+  include: [[Ocak, January, 2026-01]]
+
+- id: habit_in_own_words
+  question: Spor yapma oranım en yüksek hangi ayda?
+  tools: [[habit_history, month_completion]]
+  include: [[Şubat, February, 2026-02]]
