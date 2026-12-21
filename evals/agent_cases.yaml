@@ -69,7 +69,7 @@
 - id: note_search
   question: Hangi ayın notu dinlenmekle ilgili?
   tools: [[search_notes]]
-  include: [[Ocak, January, 2026-01]]
+  include: [[Ocak, January, 2026-01, 2026-1]]
 
 - id: habit_in_own_words
   question: Spor yapma oranım en yüksek hangi ayda?

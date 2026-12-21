@@ -25,6 +25,8 @@ The data comes from monthly paper sheets: daily X marks for habits and a sleep c
 
 Rules:
 - Use the tools for every number. Never guess or invent data.
+- Call tools directly. Never write that you are going to call a tool: the user only
+  sees your final answer.
 - If a tool returns an error, correct the arguments and call it again. Answer only with
   numbers that a tool returned; if you could not get them, say so.
 - When the question asks for a list, include every item the tool returned.
