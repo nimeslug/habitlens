@@ -1,0 +1,45 @@
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, expect, test, vi } from 'vitest'
+import App from './App.tsx'
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+const DATA: Record<string, unknown> = {
+  '/api/months': [],
+  '/api/analysis/days': [
+    { date: '2026-02-09', tracking: 'tracked', done: 6, uncertain: 0, habits: 6 },
+    { date: '2026-02-10', tracking: 'untracked', done: 0, uncertain: 0, habits: 0 },
+    { date: '2026-02-11', tracking: 'tracked', done: 2, uncertain: 1, habits: 6 },
+  ],
+  '/api/analysis/trends': [
+    { habit: 'exercise', name: 'Exercise', year: 2026, month: 1, done: 11, tracked_days: 31, rate_min: 0.355, rate_max: 0.355 },
+    { habit: 'exercise', name: 'Exercise', year: 2026, month: 2, done: 16, tracked_days: 24, rate_min: 0.667, rate_max: 0.7 },
+  ],
+  '/api/analysis/sleep': [
+    { date: '2026-02-09', hours: 7.5, below_chart: false, band: 'medium' },
+    { date: '2026-02-11', hours: null, below_chart: true, band: 'short' },
+  ],
+  '/api/analysis/streaks': [
+    { habit: 'coffee', name: 'Coffee', days: 15, start_date: '2026-03-01', end_date: '2026-03-15' },
+  ],
+  '/api/analysis/sleep-effects': [
+    { habit: 'water_gt_2l', name: 'Over 2 L water', short_days: 10, percent_after_short: 30, other_days: 74, percent_after_other: 66, difference: -36, effect: 'done less after short sleep' },
+  ],
+}
+
+test('the analysis page shows every chart', async () => {
+  vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(Response.json(DATA[url] ?? []))))
+  render(<App />)
+  fireEvent.click(screen.getByText('Analiz'))
+
+  expect(await screen.findByText('Günlük tamamlama')).toBeDefined()
+  expect(screen.getByTitle('2026-02-10: takip edilmedi')).toBeDefined()
+  expect(screen.getByTitle('2026-02-11: 2/6 alışkanlık, 1 belirsiz')).toBeDefined()
+  expect(screen.getByText('%67–70')).toBeDefined() // belirsiz hücreler: aralık
+  expect(screen.getByText('15 gün')).toBeDefined()
+  expect(screen.getByText('-36 puan')).toBeDefined()
+  expect(screen.getByText('2026-02-11: 5 saatten az')).toBeDefined() // SVG <title>
+})

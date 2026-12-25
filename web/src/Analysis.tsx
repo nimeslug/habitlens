@@ -1,0 +1,314 @@
+import {
+  type Analysis,
+  type DayView,
+  fetchAnalysis,
+  type Night,
+  type SleepEffect,
+  type Streak,
+  type TrendPoint,
+} from './api.ts'
+import { monthName, shortMonth } from './format.ts'
+import { Show } from './Show.tsx'
+import { useApi } from './useApi.ts'
+
+// Grafikler kütüphanesiz, düz SVG ve HTML. Renkler index.css'teki .viz değişkenlerinden.
+// Her işaretin üzerine gelince <title> ile ayrıntı görünür.
+
+export function AnalysisPage() {
+  const state = useApi(fetchAnalysis)
+  return (
+    <div className="viz">
+      <h2>Analiz</h2>
+      <Show state={state}>{(data) => <Sections data={data} />}</Show>
+    </div>
+  )
+}
+
+function Sections({ data }: { data: Analysis }) {
+  if (data.days.length === 0) {
+    return <p>Henüz yüklenmiş ay yok.</p>
+  }
+  return (
+    <>
+      <section>
+        <h3>Günlük tamamlama</h3>
+        <p className="caption">Her kare bir gün: o gün takip edilen alışkanlıkların kaçı yapıldı.</p>
+        <Calendar days={data.days} />
+      </section>
+      <section>
+        <h3>Alışkanlıklar aydan aya</h3>
+        <Trends points={data.trends} />
+      </section>
+      <section>
+        <h3>Uyku</h3>
+        <SleepChart nights={data.sleep} />
+      </section>
+      <section>
+        <h3>En uzun seriler</h3>
+        <Streaks streaks={data.streaks} />
+      </section>
+      <section>
+        <h3>Kısa uykudan sonra</h3>
+        <p className="caption">
+          6 saatten kısa gecelerin ertesi günü, diğer günlere göre oran farkı (yüzde puan).
+          Birlikte görülme, neden-sonuç anlamına gelmez.
+        </p>
+        <SleepEffects effects={data.effects} />
+      </section>
+    </>
+  )
+}
+
+// --- Takvim ısı haritası -------------------------------------------------------
+
+// Sıralı mavi rampa: açık = az, koyu = çok (5 kademe).
+const RAMP = ['var(--seq-100)', 'var(--seq-250)', 'var(--seq-400)', 'var(--seq-550)', 'var(--seq-700)']
+
+function cellStyle(day: DayView): { className: string; fill?: string; label: string } {
+  if (day.tracking === 'untracked') return { className: 'untracked', label: 'takip edilmedi' }
+  if (day.tracking === 'pending' || day.habits === 0) return { className: 'empty', label: 'veri yok' }
+  const share = day.done / day.habits
+  const step = Math.min(RAMP.length - 1, Math.floor(share * RAMP.length))
+  const unsure = day.uncertain ? `, ${day.uncertain} belirsiz` : ''
+  return { className: 'tracked', fill: RAMP[step], label: `${day.done}/${day.habits} alışkanlık${unsure}` }
+}
+
+function Calendar({ days }: { days: DayView[] }) {
+  const months = new Map<string, DayView[]>()
+  for (const day of days) {
+    const key = day.date.slice(0, 7)
+    months.set(key, [...(months.get(key) ?? []), day])
+  }
+  return (
+    <>
+      <div className="calendar">
+        {[...months].map(([key, monthDays]) => {
+          const [year, month] = key.split('-').map(Number)
+          return (
+            <div className="calendar-row" key={key}>
+              <span className="calendar-label">{monthName(year, month)}</span>
+              {monthDays.map((day) => {
+                const style = cellStyle(day)
+                return (
+                  <span
+                    key={day.date}
+                    className={`cell ${style.className}`}
+                    style={style.fill ? { background: style.fill } : undefined}
+                    title={`${day.date}: ${style.label}`}
+                  />
+                )
+              })}
+            </div>
+          )
+        })}
+      </div>
+      <div className="legend">
+        <span>az</span>
+        {RAMP.map((fill) => (
+          <span key={fill} className="cell" style={{ background: fill }} />
+        ))}
+        <span>çok</span>
+        <span className="cell untracked" /> <span>takip edilmedi</span>
+      </div>
+    </>
+  )
+}
+
+// --- Alışkanlık trendleri: küçük çoklu grafikler (her alışkanlık kendi satırında) ----
+
+const SPARK = { width: 220, height: 36, pad: 4 }
+
+function Trends({ points }: { points: TrendPoint[] }) {
+  const months = [...new Set(points.map((p) => p.year * 12 + p.month - 1))].sort((a, b) => a - b)
+  const habits = new Map<string, TrendPoint[]>()
+  for (const point of points) {
+    habits.set(point.name, [...(habits.get(point.name) ?? []), point])
+  }
+  const x = (point: TrendPoint) => {
+    const index = months.indexOf(point.year * 12 + point.month - 1)
+    return SPARK.pad + (index / Math.max(1, months.length - 1)) * (SPARK.width - 2 * SPARK.pad)
+  }
+  const y = (rate: number) => SPARK.height - SPARK.pad - rate * (SPARK.height - 2 * SPARK.pad)
+
+  return (
+    <table className="trends">
+      <thead>
+        <tr>
+          <th>Alışkanlık</th>
+          <th>
+            {shortMonth((months[0] % 12) + 1)} – {shortMonth((months[months.length - 1] % 12) + 1)}
+          </th>
+          <th className="number">Son ay</th>
+        </tr>
+      </thead>
+      <tbody>
+        {[...habits].map(([name, series]) => {
+          // Ardışık olmayan aylar arasında çizgi kopar: veri olmayan ayı uydurmuyoruz.
+          const segments: TrendPoint[][] = []
+          for (const point of series) {
+            const last = segments.at(-1)?.at(-1)
+            const gap = last && point.year * 12 + point.month - (last.year * 12 + last.month) > 1
+            if (!last || gap) segments.push([point])
+            else segments[segments.length - 1].push(point)
+          }
+          const latest = series[series.length - 1]
+          return (
+            <tr key={name}>
+              <td>{name}</td>
+              <td>
+                <svg width={SPARK.width} height={SPARK.height} role="img" aria-label={`${name} trendi`}>
+                  {segments.map((segment) => (
+                    <polyline
+                      key={`${segment[0].year}-${segment[0].month}`}
+                      className="series"
+                      points={segment.map((p) => `${x(p)},${y(p.rate_min)}`).join(' ')}
+                    />
+                  ))}
+                  {series.map((p) => (
+                    <circle key={`${p.year}-${p.month}`} className="hit" cx={x(p)} cy={y(p.rate_min)} r={6}>
+                      <title>
+                        {`${monthName(p.year, p.month)}: ${p.done}/${p.tracked_days} gün (${percent(p)})`}
+                      </title>
+                    </circle>
+                  ))}
+                  <circle className="end" cx={x(latest)} cy={y(latest.rate_min)} r={3} />
+                </svg>
+              </td>
+              <td className="number">{percent(latest)}</td>
+            </tr>
+          )
+        })}
+      </tbody>
+    </table>
+  )
+}
+
+function percent(point: TrendPoint): string {
+  const low = Math.round(point.rate_min * 100)
+  const high = Math.round(point.rate_max * 100)
+  return low === high ? `%${low}` : `%${low}–${high}`
+}
+
+// --- Uyku zaman çizelgesi -------------------------------------------------------
+
+const SLEEP = { width: 680, height: 180, left: 36, right: 8, top: 8, bottom: 22 }
+const HOURS = { min: 4, max: 10.5 }
+
+function SleepChart({ nights }: { nights: Night[] }) {
+  if (nights.length === 0) return <p>Uyku kaydı yok.</p>
+  const day = (date: string) => Date.parse(date) / 86_400_000
+  const first = day(nights[0].date)
+  const span = Math.max(1, day(nights[nights.length - 1].date) - first)
+  const x = (date: string) =>
+    SLEEP.left + ((day(date) - first) / span) * (SLEEP.width - SLEEP.left - SLEEP.right)
+  const y = (hours: number) =>
+    SLEEP.top +
+    ((HOURS.max - hours) / (HOURS.max - HOURS.min)) * (SLEEP.height - SLEEP.top - SLEEP.bottom)
+
+  // Kesin değeri olan ve ardışık gecelerden çizgi parçaları; boşlukta çizgi kopar.
+  const segments: Night[][] = []
+  for (const night of nights) {
+    const last = segments.at(-1)?.at(-1)
+    if (night.hours === null) continue
+    if (!last || day(night.date) - day(last.date) > 1) segments.push([night])
+    else segments[segments.length - 1].push(night)
+  }
+  const monthStarts = nights.filter((n) => n.date.endsWith('-01'))
+
+  return (
+    <svg
+      className="sleep"
+      width={SLEEP.width}
+      height={SLEEP.height}
+      role="img"
+      aria-label="Gece başına uyku süresi"
+    >
+      {[6, 8].map((h) => (
+        <g key={h}>
+          <line className="reference" x1={SLEEP.left} x2={SLEEP.width - SLEEP.right} y1={y(h)} y2={y(h)} />
+          <text className="axis" x={SLEEP.left - 6} y={y(h) + 4} textAnchor="end">
+            {h} sa
+          </text>
+        </g>
+      ))}
+      {monthStarts.map((n) => (
+        <text key={n.date} className="axis" x={x(n.date)} y={SLEEP.height - 6}>
+          {shortMonth(Number(n.date.slice(5, 7)))}
+        </text>
+      ))}
+      {segments.map((segment) => (
+        <polyline
+          key={segment[0].date}
+          className="series"
+          points={segment.map((n) => `${x(n.date)},${y(n.hours ?? 0)}`).join(' ')}
+        />
+      ))}
+      {nights.map((n) =>
+        n.hours === null ? (
+          <circle key={n.date} className="below" cx={x(n.date)} cy={y(4.5)} r={3}>
+            <title>{`${n.date}: 5 saatten az`}</title>
+          </circle>
+        ) : (
+          <circle key={n.date} className="hit" cx={x(n.date)} cy={y(n.hours)} r={4}>
+            <title>{`${n.date}: ${n.hours} saat`}</title>
+          </circle>
+        ),
+      )}
+    </svg>
+  )
+}
+
+// --- En uzun seriler: yatay çubuklar -------------------------------------------
+
+function Streaks({ streaks }: { streaks: Streak[] }) {
+  const longest = Math.max(1, ...streaks.map((s) => s.days))
+  return (
+    <div className="bars">
+      {streaks.map((s) => (
+        <div className="bar-row" key={s.habit}>
+          <span className="bar-label">{s.name}</span>
+          <span className="bar-track">
+            <span className="bar" style={{ width: `${(s.days / longest) * 100}%` }} />
+          </span>
+          <span className="bar-value" title={`${s.start_date} – ${s.end_date}`}>
+            {s.days} gün
+          </span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+// --- Kısa uykudan sonra: ıraksak çubuklar (sıfırın iki yanı) -----------------------
+
+function SleepEffects({ effects }: { effects: SleepEffect[] }) {
+  const widest = Math.max(1, ...effects.map((e) => Math.abs(e.difference)))
+  return (
+    <div className="bars diverging">
+      {effects.map((e) => {
+        const side = e.effect.startsWith('done less') ? 'less' : e.effect.startsWith('done more') ? 'more' : 'same'
+        const width = `${(Math.abs(e.difference) / widest) * 50}%`
+        return (
+          <div className="bar-row" key={e.habit}>
+            <span className="bar-label">{e.name}</span>
+            <span className="bar-track">
+              <span className="zero" />
+              <span
+                className={`bar ${side}`}
+                style={e.difference < 0 ? { right: '50%', width } : { left: '50%', width }}
+              />
+            </span>
+            <span
+              className="bar-value"
+              title={`Kısa geceden sonra %${e.percent_after_short} (${e.short_days} gün), diğer günler %${e.percent_after_other} (${e.other_days} gün)`}
+            >
+              {e.difference > 0 ? '+' : ''}
+              {e.difference} puan
+              {e.short_days < 10 ? ' · az veri' : ''}
+            </span>
+          </div>
+        )
+      })}
+    </div>
+  )
+}

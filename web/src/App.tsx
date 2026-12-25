@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import { AnalysisPage } from './Analysis.tsx'
 import { type Completion, fetchCompletion, fetchMonths, type MonthSummary } from './api.ts'
 import { AskPage } from './Ask.tsx'
 import { monthName } from './format.ts'
@@ -18,6 +19,7 @@ type Page =
   | { name: 'photos' }
   | ({ name: 'review' } & SelectedMonth)
   | { name: 'ask' }
+  | { name: 'analysis' }
 
 function App() {
   const [page, setPage] = useState<Page>({ name: 'months' })
@@ -29,6 +31,9 @@ function App() {
         <nav>
           <button type="button" className="link" onClick={() => setPage({ name: 'months' })}>
             Aylar
+          </button>
+          <button type="button" className="link" onClick={() => setPage({ name: 'analysis' })}>
+            Analiz
           </button>
           <button type="button" className="link" onClick={() => setPage({ name: 'photos' })}>
             Fotoğraflar
@@ -59,6 +64,7 @@ function App() {
         />
       )}
       {page.name === 'ask' && <AskPage />}
+      {page.name === 'analysis' && <AnalysisPage />}
     </main>
   )
 }

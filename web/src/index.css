@@ -229,3 +229,170 @@ form.upload {
   background: white;
   border: 1px solid #d0d7de;
 }
+
+/* --- Analiz (grafikler) --- */
+
+/* Renkler rolleriyle: sıralı mavi rampa, ıraksak mavi/kırmızı, nötr gri. */
+.viz {
+  --seq-100: #cce3fd;
+  --seq-250: #84b9f3;
+  --seq-400: #338ced;
+  --seq-550: #1b64be;
+  --seq-700: #0e3d7e;
+  --series-1: #257de0;
+  --more: #257de0;
+  --less: #ec4647;
+  --neutral: #c8c8c8;
+  --text-secondary: #666666;
+  --grid: #e3e3e3;
+}
+
+.viz section {
+  margin: 2rem 0;
+}
+
+.viz h3 {
+  margin-bottom: 0.25rem;
+}
+
+.viz .caption {
+  margin-top: 0;
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+}
+
+.calendar-row,
+.legend {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-bottom: 2px;
+}
+
+.calendar-label {
+  width: 7.5rem;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
+.cell {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+}
+
+.cell.empty {
+  background: white;
+  outline: 1px solid var(--grid);
+  outline-offset: -1px;
+}
+
+/* Takip edilmeyen gün: gri üstüne çapraz çizgi; renksiz de ayırt edilsin */
+.cell.untracked {
+  background: repeating-linear-gradient(45deg, #efefef 0 3px, #c8c8c8 3px 4px);
+}
+
+.legend {
+  margin-top: 0.5rem;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.legend span:not(.cell) {
+  margin: 0 0.25rem;
+}
+
+.trends td {
+  padding: 0.15rem 0.75rem;
+  vertical-align: middle;
+}
+
+.viz svg .series {
+  fill: none;
+  stroke: var(--series-1);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.viz svg .end {
+  fill: var(--series-1);
+}
+
+/* Görünmez ama üzerine gelinebilen hedefler: işaretten büyük, tooltip için */
+.viz svg .hit {
+  fill: transparent;
+}
+
+.viz svg .hit:hover {
+  fill: var(--series-1);
+  fill-opacity: 0.25;
+}
+
+.viz svg .below {
+  fill: var(--less);
+}
+
+.viz svg .reference {
+  stroke: var(--grid);
+  stroke-dasharray: 4 3;
+}
+
+.viz svg .axis {
+  font-size: 11px;
+  fill: var(--text-secondary);
+}
+
+.sleep {
+  background: white;
+  border: 1px solid #d0d7de;
+}
+
+.bar-row {
+  display: grid;
+  grid-template-columns: 11rem 1fr 7rem;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 4px;
+  font-size: 0.9rem;
+}
+
+.bar-track {
+  position: relative;
+  height: 14px;
+}
+
+.bar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  background: var(--series-1);
+  border-radius: 0 4px 4px 0;
+}
+
+.diverging .bar.less {
+  background: var(--less);
+  border-radius: 4px 0 0 4px;
+}
+
+.diverging .bar.more {
+  background: var(--more);
+}
+
+.diverging .bar.same {
+  background: var(--neutral);
+}
+
+.diverging .zero {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  left: 50%;
+  border-left: 1px solid var(--text-secondary);
+}
+
+.bar-value {
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}

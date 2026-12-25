@@ -6,3 +6,7 @@ const MONTH_NAMES = [
 export function monthName(year: number, month: number): string {
   return `${MONTH_NAMES[month - 1]} ${year}`
 }
+
+export function shortMonth(month: number): string {
+  return MONTH_NAMES[month - 1].slice(0, 3)
+}

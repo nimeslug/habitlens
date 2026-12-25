@@ -71,6 +71,59 @@ export interface AgentAnswer {
   seconds: number
 }
 
+export interface DayView {
+  date: string // "2026-03-15"
+  tracking: 'tracked' | 'untracked' | 'pending'
+  done: number
+  uncertain: number
+  habits: number // o gün takip edilen alışkanlık sayısı
+}
+
+export interface TrendPoint {
+  habit: string
+  name: string
+  year: number
+  month: number
+  done: number
+  tracked_days: number
+  rate_min: number
+  rate_max: number
+}
+
+export interface Night {
+  date: string
+  hours: number | null // 5 saatin altındaysa kesin değer yok
+  below_chart: boolean
+  band: 'short' | 'medium' | 'long'
+}
+
+export interface Streak {
+  habit: string
+  name: string
+  days: number
+  start_date: string
+  end_date: string
+}
+
+export interface SleepEffect {
+  habit: string
+  name: string
+  short_days: number
+  percent_after_short: number
+  other_days: number
+  percent_after_other: number
+  difference: number
+  effect: string
+}
+
+export interface Analysis {
+  days: DayView[]
+  trends: TrendPoint[]
+  sleep: Night[]
+  streaks: Streak[]
+  effects: SleepEffect[]
+}
+
 // Hata cevabındaki açıklamayı (FastAPI: {"detail": ...}) kullanıcıya gösterilecek metne çevirir.
 async function errorMessage(response: Response): Promise<string> {
   try {
@@ -161,4 +214,16 @@ export function overlayUrl(year: number, month: number): string {
 // Ajana doğal dilde soru sorar. Cevap birkaç saniye ile yarım dakika arası sürebilir.
 export function askAgent(question: string): Promise<AgentAnswer> {
   return send('POST', '/ask', { question })
+}
+
+// Analiz sayfasının bütün verisi; beş istek aynı anda gönderilir.
+export async function fetchAnalysis(): Promise<Analysis> {
+  const [days, trends, sleep, streaks, effects] = await Promise.all([
+    getJson<DayView[]>('/analysis/days'),
+    getJson<TrendPoint[]>('/analysis/trends'),
+    getJson<Night[]>('/analysis/sleep'),
+    getJson<Streak[]>('/analysis/streaks'),
+    getJson<SleepEffect[]>('/analysis/sleep-effects'),
+  ])
+  return { days, trends, sleep, streaks, effects }
 }
