@@ -120,6 +120,19 @@ export function fetchDraft(year: number, month: number): Promise<DraftView> {
   return getJson(`/drafts/${year}/${month}`)
 }
 
+// Ayın fotoğrafını yükler (varsa eskisinin yerine). Gövde: dosyanın kendisi.
+export async function uploadPhoto(year: number, month: number, file: File): Promise<PhotoStatus> {
+  const response = await fetch(`/api/drafts/${year}/${month}/photo`, {
+    method: 'PUT',
+    headers: { 'Content-Type': file.type || 'application/octet-stream' },
+    body: file,
+  })
+  if (!response.ok) {
+    throw new Error(await errorMessage(response))
+  }
+  return (await response.json()) as PhotoStatus
+}
+
 export function createDraft(year: number, month: number): Promise<DraftView> {
   return send('POST', `/drafts/${year}/${month}`)
 }

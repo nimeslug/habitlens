@@ -216,3 +216,16 @@ form.ask input {
 .steps .error {
   color: #cf222e;
 }
+
+/* --- Fotoğraf yükleme --- */
+
+form.upload {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: center;
+  margin-bottom: 1rem;
+  padding: 0.75rem;
+  background: white;
+  border: 1px solid #d0d7de;
+}

@@ -7,7 +7,9 @@ arayüzü (web/) bunları kullanır.
 from dataclasses import dataclass
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+import cv2
+import numpy as np
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import FileResponse
 from sqlalchemy import select
 
@@ -28,6 +30,7 @@ from habitlens.vision.draft import (
     table_from_csv,
     table_to_csv,
 )
+from habitlens.vision.rectify import save_image
 
 router = APIRouter(prefix="/drafts", tags=["drafts"])
 
@@ -107,6 +110,39 @@ def list_photos(paths: PathsDep, session: SessionDep) -> list[PhotoStatus]:
             status = "new"
         result.append(PhotoStatus(year, month, status, photo=key in photos))
     return result
+
+
+MAX_PHOTO_BYTES = 25 * 1024 * 1024  # telefon fotoğrafları için bol bol yeter
+
+
+@router.put("/{year}/{month}/photo")
+async def upload_photo(
+    year: int, month: int, request: Request, paths: PathsDep, session: SessionDep
+) -> PhotoStatus:
+    """Ayın fotoğrafını yükler; varsa eskisinin yerine geçer.
+
+    İsteğin gövdesi resim dosyasının kendisidir (JPEG, PNG, ...). Resim JPEG olarak
+    kaydedilir; telefonun yön bilgisi (EXIF) uygulanır, yan çekilmiş fotoğraf düzelir.
+    """
+    if not (1 <= month <= 12 and 2000 <= year <= 2100):
+        raise HTTPException(status_code=422, detail="Geçersiz ay")
+    if paths.draft(year, month).exists():
+        raise HTTPException(
+            status_code=409,
+            detail="Bu ayın açık bir taslağı var; önce onu onayla ya da sil.",
+        )
+    body = await request.body()
+    if len(body) > MAX_PHOTO_BYTES:
+        raise HTTPException(status_code=413, detail="Fotoğraf çok büyük (en fazla 25 MB)")
+    image = cv2.imdecode(np.frombuffer(body, np.uint8), cv2.IMREAD_COLOR)
+    if image is None:
+        raise HTTPException(
+            status_code=422,
+            detail="Resim okunamadı. JPEG ya da PNG yükle (iPhone'un HEIC biçimi okunamıyor).",
+        )
+    paths.raw.mkdir(parents=True, exist_ok=True)
+    save_image(paths.photo(year, month), image)
+    return next(p for p in list_photos(paths, session) if (p.year, p.month) == (year, month))
 
 
 @router.post("/{year}/{month}", status_code=201)

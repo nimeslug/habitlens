@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { type FormEvent, useCallback, useState } from 'react'
 import {
   type AcceptResult,
   acceptDraft,
@@ -12,6 +12,7 @@ import {
   type PhotoStatus,
   reopenDraft,
   saveDraft,
+  uploadPhoto,
 } from './api.ts'
 import { monthName } from './format.ts'
 import { Show } from './Show.tsx'
@@ -51,11 +52,12 @@ export function PhotosPage({ onReview }: { onReview: (month: MonthRef) => void }
   return (
     <>
       <h2>Fotoğraflar</h2>
+      <UploadForm onReview={onReview} />
       {error && <p role="alert">{error}</p>}
       <Show state={state}>
         {(photos) =>
           photos.length === 0 ? (
-            <p>data/raw klasöründe fotoğraf yok.</p>
+            <p>Henüz fotoğraf yok. Yukarıdan bir ayın fotoğrafını yükleyebilirsin.</p>
           ) : (
             <table>
               <tbody>
@@ -96,6 +98,52 @@ export function PhotosPage({ onReview }: { onReview: (month: MonthRef) => void }
         }
       </Show>
     </>
+  )
+}
+
+// Fotoğraf yükle, sonra okut: yeni ayda taslak üretilir, yüklenmiş ay yeniden açılır.
+function UploadForm({ onReview }: { onReview: (month: MonthRef) => void }) {
+  const [month, setMonth] = useState('') // "2026-12" (input type="month" biçimi)
+  const [file, setFile] = useState<File | null>(null)
+  const [step, setStep] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    if (!file || !month) return
+    const [year, monthNumber] = month.split('-').map(Number)
+    setError(null)
+    try {
+      setStep('Yükleniyor…')
+      const status = await uploadPhoto(year, monthNumber, file)
+      setStep('Okunuyor…') // okuyucu fotoğrafı okuyor, birkaç saniye sürebilir
+      await (status.status === 'loaded' ? reopenDraft : createDraft)(year, monthNumber)
+      onReview({ year, month: monthNumber })
+    } catch (e) {
+      setError((e as Error).message)
+      setStep(null)
+    }
+  }
+
+  return (
+    <form className="upload" onSubmit={submit}>
+      <label>
+        Ay{' '}
+        <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} />
+      </label>
+      <label>
+        Fotoğraf{' '}
+        <input
+          type="file"
+          accept="image/*"
+          onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+        />
+      </label>
+      <button type="submit" disabled={step !== null || !file || !month}>
+        {step ?? 'Yükle ve oku'}
+      </button>
+      {error && <p role="alert">{error}</p>}
+    </form>
   )
 }
 

@@ -19,7 +19,7 @@ function mockApi(routes: Record<string, unknown>): Call[] {
   const calls: Call[] = []
   const fetch = vi.fn((url: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
-    const body = init?.body ? JSON.parse(init.body as string) : undefined
+    const body = typeof init?.body === 'string' ? JSON.parse(init.body) : init?.body
     calls.push({ method, url, body })
     const route = routes[`${method} ${url}`]
     if (route === undefined) {
@@ -139,4 +139,26 @@ test('reopens a loaded month whose photo is lost', async () => {
   expect(screen.queryByRole('img')).toBeNull()
   expect((screen.getByLabelText('1. satırın etiketi') as HTMLInputElement).value).toBe('Workout')
   expect(calls.map((c) => `${c.method} ${c.url}`)).toContain('POST /api/drafts/2026/2/reopen')
+})
+
+test('uploads a photo and opens its draft', async () => {
+  const calls = mockApi({
+    'GET /api/months': [],
+    'GET /api/drafts': [],
+    'PUT /api/drafts/2026/2/photo': { year: 2026, month: 2, status: 'new', photo: true },
+    'POST /api/drafts/2026/2': DRAFT,
+    'GET /api/drafts/2026/2': DRAFT,
+  })
+  await openPhotos()
+  const photo = new File(['jpeg'], 'subat.jpg', { type: 'image/jpeg' })
+
+  fireEvent.change(screen.getByLabelText('Ay'), { target: { value: '2026-02' } })
+  fireEvent.change(screen.getByLabelText('Fotoğraf'), { target: { files: [photo] } })
+  fireEvent.click(screen.getByText('Yükle ve oku'))
+
+  expect(await screen.findByText('Şubat 2026: inceleme')).toBeDefined()
+  const upload = calls.find((c) => c.method === 'PUT')
+  expect(upload?.url).toBe('/api/drafts/2026/2/photo')
+  expect(upload?.body).toBe(photo) // dosyanın kendisi gönderiliyor
+  expect(calls.map((c) => `${c.method} ${c.url}`)).toContain('POST /api/drafts/2026/2')
 })

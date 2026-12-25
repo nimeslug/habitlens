@@ -1,3 +1,4 @@
+import cv2
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
@@ -150,3 +151,49 @@ def test_reopen_from_the_database_when_the_csv_is_lost(client, session, paths):
 
 def test_reopen_unknown_month_is_404(client):
     assert client.post("/drafts/2026/6/reopen").status_code == 404
+
+
+# --- Web'den fotoğraf yüklemek --------------------------------------------------
+
+
+def jpeg(image) -> bytes:
+    return cv2.imencode(".jpg", image)[1].tobytes()
+
+
+def test_upload_a_photo_then_make_a_draft(client, paths):
+    response = client.put("/drafts/2026/4/photo", content=jpeg(make_photo()))
+
+    assert response.status_code == 200
+    assert response.json() == {"year": 2026, "month": 4, "status": "new", "photo": True}
+    assert paths.photo(2026, 4).exists()
+    assert client.post("/drafts/2026/4").status_code == 201  # okuyucu yüklenen fotoğrafı okur
+
+
+def test_upload_replaces_the_old_photo(client, paths):
+    before = paths.photo(2026, 3).stat().st_size
+    small = cv2.resize(make_photo(), None, fx=0.5, fy=0.5)
+
+    assert client.put("/drafts/2026/3/photo", content=jpeg(small)).status_code == 200
+    assert paths.photo(2026, 3).stat().st_size != before
+
+
+def test_upload_is_refused_while_a_draft_is_open(client):
+    client.post("/drafts/2026/3")
+
+    response = client.put("/drafts/2026/3/photo", content=jpeg(make_photo()))
+
+    assert response.status_code == 409
+
+
+@pytest.mark.parametrize(
+    ("url", "content", "message"),
+    [
+        ("/drafts/2026/13/photo", b"", "Geçersiz ay"),
+        ("/drafts/2026/4/photo", b"this is not an image", "Resim okunamadı"),
+    ],
+)
+def test_bad_uploads_are_explained(client, url, content, message):
+    response = client.put(url, content=content)
+
+    assert response.status_code == 422
+    assert message in response.json()["detail"]
