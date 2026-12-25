@@ -108,6 +108,13 @@ function UploadForm({ onReview }: { onReview: (month: MonthRef) => void }) {
   const [step, setStep] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
+  // Dosya adı "2026-06.jpg" gibiyse ayı ondan doldur; yine de elle değiştirilebilir.
+  function choose(selected: File | null) {
+    setFile(selected)
+    const match = selected?.name.match(/^(\d{4}-\d{2})\./)
+    if (match) setMonth(match[1])
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (!file || !month) return
@@ -136,7 +143,7 @@ function UploadForm({ onReview }: { onReview: (month: MonthRef) => void }) {
         <input
           type="file"
           accept="image/*"
-          onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+          onChange={(e) => choose(e.target.files?.[0] ?? null)}
         />
       </label>
       <button type="submit" disabled={step !== null || !file || !month}>

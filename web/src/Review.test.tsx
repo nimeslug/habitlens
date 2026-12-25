@@ -162,3 +162,15 @@ test('uploads a photo and opens its draft', async () => {
   expect(upload?.body).toBe(photo) // dosyanın kendisi gönderiliyor
   expect(calls.map((c) => `${c.method} ${c.url}`)).toContain('POST /api/drafts/2026/2')
 })
+
+test('fills the month from a file name like 2026-06.jpg', async () => {
+  mockApi({ 'GET /api/months': [], 'GET /api/drafts': [] })
+  await openPhotos()
+
+  fireEvent.change(screen.getByLabelText('Fotoğraf'), {
+    target: { files: [new File(['jpeg'], '2026-06.jpg', { type: 'image/jpeg' })] },
+  })
+
+  expect((screen.getByLabelText('Ay') as HTMLInputElement).value).toBe('2026-06')
+  expect((screen.getByText('Yükle ve oku') as HTMLButtonElement).disabled).toBe(false)
+})
