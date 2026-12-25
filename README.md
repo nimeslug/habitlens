@@ -56,6 +56,31 @@ The remaining errors are erased marks and smudges. Instead of tuning the rule-ba
 reader further, every month goes through human review, where the Total Points check
 catches them.
 
+### Rule-based reader vs. a vision language model
+
+Would a vision language model read the X marks better? The same cells (same grid, same
+boxes) were given to qwen3.5:4b through Ollama, one cell at a time, with the answer
+options X, EMPTY or UNSURE. Only the decision changes; the test months are the three
+hand-labelled ones.
+
+| Reader | Cells | Accuracy | Precision | Recall | Errors | Time |
+|---|---|---|---|---|---|---|
+| Rule-based (ink ratio, two thresholds) | 960 | 99.7% | 99.2% | 100% | 3 | < 1 s |
+| qwen3.5:4b, zero-shot, per cell | 960 | 98.5% | 96.4% | 100% | 15 | 13 min |
+
+- Neither missed a real X. The model's extra errors are all false positives: it calls
+  smudges, erasures or bits of grid line an X.
+- Two cells (erased marks) fooled both; 13 fooled only the model, 1 only the rule.
+  Sending the 14 disagreements to a person would fix a single error.
+- For a narrow, well-defined task the simple, transparent method wins, about a thousand
+  times faster. The model got to 98.5% with no tuning at all, which is its strength.
+- Not a best case for the model: a small model, one prompt without examples, and cells
+  shown without their neighbours.
+
+```powershell
+python -m habitlens.vision.vlm 2026-02 2026-07 2026-11
+```
+
 ## Design decisions
 
 - **Human in the loop.** The reader suggests, a person confirms. Suggested row labels
@@ -215,4 +240,5 @@ python -m habitlens.agent.evaluate --repeats 3
 - [x] AI agent: natural-language questions answered with the SQL views as tools
 - [x] Agent in the web UI
 - [x] RAG over the monthly notes with pgvector
+- [x] Rule-based reader compared with a vision language model
 - [ ] Learned cell and sleep classifiers, compared with the rule-based reader
