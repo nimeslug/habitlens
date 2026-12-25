@@ -61,8 +61,8 @@ function Sections({ data }: { data: Analysis }) {
 
 // --- Takvim ısı haritası -------------------------------------------------------
 
-// Sıralı mavi rampa: açık = az, koyu = çok (5 kademe).
-const RAMP = ['var(--seq-100)', 'var(--seq-250)', 'var(--seq-400)', 'var(--seq-550)', 'var(--seq-700)']
+// Sıralı yeşil rampa: açık = az, koyu = çok (5 kademe).
+const RAMP = ['var(--seq-1)', 'var(--seq-2)', 'var(--seq-3)', 'var(--seq-4)', 'var(--seq-5)']
 
 function cellStyle(day: DayView): { className: string; fill?: string; label: string } {
   if (day.tracking === 'untracked') return { className: 'untracked', label: 'takip edilmedi' }

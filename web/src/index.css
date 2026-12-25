@@ -232,14 +232,17 @@ form.upload {
 
 /* --- Analiz (grafikler) --- */
 
-/* Renkler rolleriyle: sıralı mavi rampa, ıraksak mavi/kırmızı, nötr gri. */
+/* Renkler rolleriyle: sıralı yeşil rampa (az → çok), ıraksak mavi/kırmızı, nötr gri.
+   Rampa tek tonlu, açıktan koyuya düzenli ve en açık adımı bile zeminden ayrılıyor
+   (doğrulayıcıyla kontrol edildi). Iraksak çubuklarda yeşil/kırmızı kullanılmadı:
+   renk körlüğünde en sık karışan çift. */
 .viz {
-  --seq-100: #cce3fd;
-  --seq-250: #84b9f3;
-  --seq-400: #338ced;
-  --seq-550: #1b64be;
-  --seq-700: #0e3d7e;
-  --series-1: #257de0;
+  --seq-1: #6fc07e;
+  --seq-2: #43a35a;
+  --seq-3: #258540;
+  --seq-4: #13682b;
+  --seq-5: #084a18;
+  --series-1: #258540;
   --more: #257de0;
   --less: #ec4647;
   --neutral: #c8c8c8;
