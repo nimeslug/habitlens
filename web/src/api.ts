@@ -116,12 +116,27 @@ export interface SleepEffect {
   effect: string
 }
 
+export interface AssociationRule {
+  habit: string
+  name: string
+  then: string
+  then_name: string
+  days: number // ikisinin de takip edildiği gün
+  habit_days: number // ilk alışkanlığın yapıldığı gün
+  confidence: number // P(then | habit)
+  base_rate: number // P(then)
+  lift: number
+  p_value: number
+  q_value: number // çoklu test düzeltmesinden sonra
+}
+
 export interface Analysis {
   days: DayView[]
   trends: TrendPoint[]
   sleep: Night[]
   streaks: Streak[]
   effects: SleepEffect[]
+  associations: AssociationRule[]
 }
 
 // Hata cevabındaki açıklamayı (FastAPI: {"detail": ...}) kullanıcıya gösterilecek metne çevirir.
@@ -216,14 +231,15 @@ export function askAgent(question: string): Promise<AgentAnswer> {
   return send('POST', '/ask', { question })
 }
 
-// Analiz sayfasının bütün verisi; beş istek aynı anda gönderilir.
+// Analiz sayfasının bütün verisi; istekler aynı anda gönderilir.
 export async function fetchAnalysis(): Promise<Analysis> {
-  const [days, trends, sleep, streaks, effects] = await Promise.all([
+  const [days, trends, sleep, streaks, effects, associations] = await Promise.all([
     getJson<DayView[]>('/analysis/days'),
     getJson<TrendPoint[]>('/analysis/trends'),
     getJson<Night[]>('/analysis/sleep'),
     getJson<Streak[]>('/analysis/streaks'),
     getJson<SleepEffect[]>('/analysis/sleep-effects'),
+    getJson<AssociationRule[]>('/analysis/associations'),
   ])
-  return { days, trends, sleep, streaks, effects }
+  return { days, trends, sleep, streaks, effects, associations }
 }

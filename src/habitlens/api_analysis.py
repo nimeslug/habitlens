@@ -12,6 +12,8 @@ from sqlalchemy import text
 
 from habitlens.agent.tools import call_tool
 from habitlens.api_agent import ConnectionDep
+from habitlens.ml.associations import Rule, association_rules
+from habitlens.ml.dataset import load_days
 
 router = APIRouter(prefix="/analysis", tags=["analysis"])
 
@@ -103,3 +105,18 @@ def streaks(connection: ConnectionDep) -> list[dict]:
 def sleep_effects(connection: ConnectionDep) -> list[dict]:
     """Kısa geceden sonra hangi alışkanlıklar azalıyor (habits_after_short_sleep aracı)."""
     return call_tool(connection, "habits_after_short_sleep", {})
+
+
+@router.get("/associations")
+def associations(connection: ConnectionDep, limit: int = 10) -> list[Rule]:
+    """Aynı gün birlikte (ya da birbirinin yerine) yapılan alışkanlıklar.
+
+    A->B ile B->A aynı lift'e sahip; her çiftin sadece güçlü yönü gösterilir.
+    """
+    seen, unique = set(), []
+    for rule in association_rules(load_days(connection)):
+        pair = frozenset((rule.habit, rule.then))
+        if pair not in seen:
+            seen.add(pair)
+            unique.append(rule)
+    return unique[:limit]

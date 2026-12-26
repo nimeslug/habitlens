@@ -25,6 +25,9 @@ const DATA: Record<string, unknown> = {
   '/api/analysis/streaks': [
     { habit: 'coffee', name: 'Coffee', days: 15, start_date: '2026-03-01', end_date: '2026-03-15' },
   ],
+  '/api/analysis/associations': [
+    { habit: 'reading_book', name: 'Reading Book', then: 'coffee', then_name: 'Coffee', days: 120, habit_days: 60, confidence: 0.9, base_rate: 0.6, lift: 1.5, p_value: 0.0001, q_value: 0.002 },
+  ],
   '/api/analysis/sleep-effects': [
     { habit: 'water_gt_2l', name: 'Over 2 L water', short_days: 10, percent_after_short: 30, other_days: 74, percent_after_other: 66, difference: -36, effect: 'done less after short sleep' },
   ],
@@ -42,4 +45,6 @@ test('the analysis page shows every chart', async () => {
   expect(screen.getByText('15 gün')).toBeDefined()
   expect(screen.getByText('-36 puan')).toBeDefined()
   expect(screen.getByText('2026-02-11: 5 saatten az')).toBeDefined() // SVG <title>
+  expect(screen.getByText('×1.50')).toBeDefined()
+  expect(screen.getByTitle('120 gün, q = 0.0020')).toBeDefined()
 })

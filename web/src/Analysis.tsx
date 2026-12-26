@@ -1,5 +1,6 @@
 import {
   type Analysis,
+  type AssociationRule,
   type DayView,
   fetchAnalysis,
   type Night,
@@ -55,14 +56,22 @@ function Sections({ data }: { data: Analysis }) {
         </p>
         <SleepEffects effects={data.effects} />
       </section>
+      <section>
+        <h3>Birlikte yapılan alışkanlıklar</h3>
+        <p className="caption">
+          Aynı gün birlikte (ya da birbirinin yerine) yapılanlar. Sadece şansla açıklanamayacak
+          kadar güçlü olanlar gösteriliyor (Fisher testi, çoklu test düzeltmesiyle q &lt; 0,1).
+        </p>
+        <Associations rules={data.associations} />
+      </section>
     </>
   )
 }
 
 // --- Takvim ısı haritası -------------------------------------------------------
 
-// Sıralı yeşil rampa: açık = az, koyu = çok (5 kademe).
-const RAMP = ['var(--seq-1)', 'var(--seq-2)', 'var(--seq-3)', 'var(--seq-4)', 'var(--seq-5)']
+// Sıralı mavi rampa: açık = az, koyu = çok (5 kademe).
+const RAMP = ['var(--seq-100)', 'var(--seq-250)', 'var(--seq-400)', 'var(--seq-550)', 'var(--seq-700)']
 
 function cellStyle(day: DayView): { className: string; fill?: string; label: string } {
   if (day.tracking === 'untracked') return { className: 'untracked', label: 'takip edilmedi' }
@@ -310,5 +319,37 @@ function SleepEffects({ effects }: { effects: SleepEffect[] }) {
         )
       })}
     </div>
+  )
+}
+
+// --- Birliktelik kuralları ------------------------------------------------------
+
+function Associations({ rules }: { rules: AssociationRule[] }) {
+  if (rules.length === 0) {
+    return <p>Şansla açıklanamayacak kadar güçlü bir birliktelik bulunamadı.</p>
+  }
+  return (
+    <table className="associations">
+      <thead>
+        <tr>
+          <th>Şu yapılan günlerde…</th>
+          <th>…bu</th>
+          <th className="number">Oran</th>
+          <th className="number">Normalde</th>
+          <th className="number">Kat</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rules.map((r) => (
+          <tr key={`${r.habit}-${r.then}`} title={`${r.days} gün, q = ${r.q_value.toPrecision(2)}`}>
+            <td>{r.name}</td>
+            <td>{r.then_name}</td>
+            <td className="number">%{Math.round(r.confidence * 100)}</td>
+            <td className="number">%{Math.round(r.base_rate * 100)}</td>
+            <td className="number">×{r.lift.toFixed(2)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   )
 }

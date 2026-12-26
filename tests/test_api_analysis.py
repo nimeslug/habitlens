@@ -61,3 +61,12 @@ def test_streaks_and_sleep_effects(client):
 
     assert streaks[0]["name"] == "Coffee" and streaks[0]["days"] == 15
     assert effects[0]["effect"] == "done less after short sleep"
+
+
+def test_associations_list_each_pair_once(client):
+    rules = client.get("/analysis/associations").json()
+
+    pairs = [frozenset((r["habit"], r["then"])) for r in rules]
+    assert len(pairs) == len(set(pairs))
+    for rule in rules:
+        assert rule["lift"] == pytest.approx(rule["confidence"] / rule["base_rate"], abs=0.01)
