@@ -80,3 +80,12 @@ def test_forecast_is_for_the_day_after_the_last_tracked_day(client):
     for habit in result["habits"]:
         assert 0 <= habit["probability"] <= 1
         assert len(habit["factors"]) == 2
+
+
+def test_insights_carry_their_evidence(client):
+    found = client.get("/analysis/insights").json()
+
+    streak = next(i for i in found if i["kind"] == "streak")  # demo: Coffee, Mart sonu
+    assert streak["habit"] == "coffee"
+    assert streak["value"] <= streak["baseline"]
+    assert streak["q_value"] is None

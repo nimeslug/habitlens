@@ -5,6 +5,7 @@ import {
   type Factor,
   fetchAnalysis,
   type HabitOutlook,
+  type Insight,
   type Night,
   type Outlook,
   type SleepEffect,
@@ -34,6 +35,10 @@ function Sections({ data }: { data: Analysis }) {
   }
   return (
     <>
+      <section>
+        <h3>Öne çıkanlar</h3>
+        <Insights insights={data.insights} />
+      </section>
       <section>
         <h3>Günlük tamamlama</h3>
         <p className="caption">Her kare bir gün: o gün takip edilen alışkanlıkların kaçı yapıldı.</p>
@@ -451,6 +456,103 @@ function Forecast({ outlook }: { outlook: Outlook }) {
           </div>
         )
       })}
+    </>
+  )
+}
+
+// --- Öne çıkanlar (öneri motoru) ----------------------------------------------------
+
+const KIND_LABELS: Record<Insight['kind'], string> = {
+  streak: 'Seri',
+  trend: 'Eğilim',
+  sleep: 'Uyku',
+  weekday: 'Hafta sonu',
+  pairing: 'Birlikte',
+}
+
+// Her içgörü: ne gözlendi (kanıt) ve denenebilecek küçük bir fikir.
+function describe(i: Insight): { text: string; idea: string } {
+  const [v, b] = [pct(i.value), pct(i.baseline)]
+  switch (i.kind) {
+    case 'streak': {
+      const left = i.baseline - i.value
+      return i.direction === 'record'
+        ? { text: `${i.name}: ${i.value} günlük seri devam ediyor.`, idea: 'Bu, şimdiye kadarki en uzun serin.' }
+        : {
+            text: `${i.name}: ${i.value} günlük seri devam ediyor (rekor ${i.baseline} gün).`,
+            idea: `Rekoruna ${left} gün kaldı.`,
+          }
+    }
+    case 'trend':
+      return i.direction === 'down'
+        ? {
+            text: `${i.name} son ayda ${v} (önceki aylarda ${b}).`,
+            idea: 'Yapabildiğin günlerin ortak noktası ne? Orası bir ipucu olabilir.',
+          }
+        : {
+            text: `${i.name} yükselişte: son ayda ${v} (önceki aylarda ${b}).`,
+            idea: 'Neyin işe yaradığını not etmek, devam ettirmeyi kolaylaştırır.',
+          }
+    case 'sleep':
+      return i.direction === 'less'
+        ? {
+            text: `6 saatten kısa uykudan sonra ${i.name} ${v}, diğer günlerde ${b}.`,
+            idea: 'Kısa uykulu sabahlar için bu alışkanlığın kolay bir versiyonunu planlayabilirsin.',
+          }
+        : {
+            text: `6 saatten kısa uykudan sonra ${i.name} daha sık: ${v}, diğer günlerde ${b}.`,
+            idea: 'Belki kısa uykulu günlerin düzeni farklı; neden olduğuna bakmaya değer.',
+          }
+    case 'weekday':
+      return i.direction === 'weekend_lower'
+        ? {
+            text: `${i.name} hafta sonları ${v}, hafta içi ${b}.`,
+            idea: 'Hafta sonu bilinçli bir mola değilse, hafta sonuna özel daha küçük bir hedef işe yarayabilir.',
+          }
+        : {
+            text: `${i.name} hafta sonları ${v}, hafta içi ${b}.`,
+            idea: 'Hafta içi için daha kısa bir versiyon denenebilir.',
+          }
+    case 'pairing':
+      return i.direction === 'together'
+        ? {
+            text: `${i.name} yaptığın günlerde ${i.other_name} ${v} (beklenen ${b}).`,
+            idea: `${i.other_name} için ${i.name} ile aynı güne, hatta hemen ardına koymayı deneyebilirsin.`,
+          }
+        : {
+            text: `${i.name} yaptığın günlerde ${i.other_name} ${v} (beklenen ${b}).`,
+            idea: 'Birbirinin yerine mi geçiyorlar? Farklı günlere planlamak bilinçli bir seçim olabilir.',
+          }
+  }
+}
+
+function Insights({ insights }: { insights: Insight[] }) {
+  if (insights.length === 0) {
+    return <p>Şu an öne çıkan, yeterince güçlü bir örüntü yok.</p>
+  }
+  return (
+    <>
+      <ul className="insights">
+        {insights.map((i) => {
+          const { text, idea } = describe(i)
+          return (
+            <li
+              key={`${i.kind}-${i.habit}-${i.other ?? ''}`}
+              title={i.q_value === null ? undefined : `${i.days} gün · q = ${i.q_value.toPrecision(2)}`}
+            >
+              <span className="kind">{KIND_LABELS[i.kind]}</span>
+              <span>
+                {text} <span className="idea">{idea}</span>
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+      <p className="caption">
+        Seriler dışındakiler, şansla açıklanamayacak kadar güçlü (q &lt; 0,1) ve en az 15 puanlık
+        bir fark olduğu için gösteriliyor; uyku ve hafta sonu karşılaştırmaları ay içinde yapılır.
+        Bunlar verindeki örüntüler: neden-sonuç ilişkisi göstermez ve tıbbi tavsiye değildir.
+      </p>
     </>
   )
 }

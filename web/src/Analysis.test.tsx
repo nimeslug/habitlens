@@ -37,6 +37,11 @@ const DATA: Record<string, unknown> = {
       { habit: 'exercise', name: 'Exercise', probability: 0.45, average: 0.46, skill: -0.01, reliability: 'none', factors: [{ factor: 'last_7_days', effect: 0.1, value: 0.43 }, { factor: 'sleep', effect: 0, value: null }] },
     ],
   },
+  '/api/analysis/insights': [
+    { kind: 'streak', habit: 'coffee', name: 'Coffee', direction: 'near_record', value: 12, baseline: 15, days: 12, q_value: null, other: null, other_name: null },
+    { kind: 'sleep', habit: 'exercise', name: 'Exercise', direction: 'less', value: 0.2, baseline: 0.55, days: 30, q_value: 0.01, other: null, other_name: null },
+    { kind: 'pairing', habit: 'care', name: 'Care', direction: 'together', value: 0.63, baseline: 0.38, days: 80, q_value: 0.001, other: 'deep_work', other_name: 'Deep Work' },
+  ],
   '/api/analysis/sleep-effects': [
     { habit: 'water_gt_2l', name: 'Over 2 L water', short_days: 10, percent_after_short: 30, other_days: 74, percent_after_other: 66, difference: -36, effect: 'done less after short sleep' },
   ],
@@ -55,6 +60,11 @@ test('the analysis page shows every chart', async () => {
   expect(screen.getByText('-36 puan')).toBeDefined()
   expect(screen.getByText('2026-02-11: 5 saatten az')).toBeDefined() // SVG <title>
   expect(screen.getByText('×1,50')).toBeDefined()
+  expect(screen.getByText('Öne çıkanlar')).toBeDefined()
+  expect(screen.getByText(/Coffee: 12 günlük seri devam ediyor \(rekor 15 gün\)/)).toBeDefined()
+  expect(screen.getByText('Rekoruna 3 gün kaldı.')).toBeDefined()
+  expect(screen.getByText(/kısa uykudan sonra Exercise %20, diğer günlerde %55/)).toBeDefined()
+  expect(screen.getByText(/Care yaptığın günlerde Deep Work %63 \(beklenen %38\)/)).toBeDefined()
   expect(screen.getByText(/1 Aralık 2026 için/)).toBeDefined()
   expect(screen.getByText('%72 · genelde %41')).toBeDefined()
   expect(screen.getByText('Pazartesi ↑')).toBeDefined()

@@ -155,6 +155,20 @@ export interface Outlook {
   habits: HabitOutlook[]
 }
 
+// Öneri motoru: kanıtıyla birlikte öne çıkan örüntüler (metinler arayüzde yazılır).
+export interface Insight {
+  kind: 'trend' | 'weekday' | 'sleep' | 'pairing' | 'streak'
+  habit: string
+  name: string
+  direction: string
+  value: number // oran; streak: devam eden seri (gün)
+  baseline: number // karşılaştırma oranı; streak: rekor (gün)
+  days: number
+  q_value: number | null
+  other: string | null
+  other_name: string | null
+}
+
 export interface Analysis {
   days: DayView[]
   trends: TrendPoint[]
@@ -163,6 +177,7 @@ export interface Analysis {
   effects: SleepEffect[]
   associations: AssociationRule[]
   outlook: Outlook
+  insights: Insight[]
 }
 
 // Hata cevabındaki açıklamayı (FastAPI: {"detail": ...}) kullanıcıya gösterilecek metne çevirir.
@@ -259,7 +274,8 @@ export function askAgent(question: string): Promise<AgentAnswer> {
 
 // Analiz sayfasının bütün verisi; istekler aynı anda gönderilir.
 export async function fetchAnalysis(): Promise<Analysis> {
-  const [days, trends, sleep, streaks, effects, associations, outlook] = await Promise.all([
+  const [days, trends, sleep, streaks, effects, associations, outlook, insights] =
+    await Promise.all([
     getJson<DayView[]>('/analysis/days'),
     getJson<TrendPoint[]>('/analysis/trends'),
     getJson<Night[]>('/analysis/sleep'),
@@ -267,6 +283,7 @@ export async function fetchAnalysis(): Promise<Analysis> {
     getJson<SleepEffect[]>('/analysis/sleep-effects'),
     getJson<AssociationRule[]>('/analysis/associations'),
     getJson<Outlook>('/analysis/forecast'),
+    getJson<Insight[]>('/analysis/insights'),
   ])
-  return { days, trends, sleep, streaks, effects, associations, outlook }
+  return { days, trends, sleep, streaks, effects, associations, outlook, insights }
 }

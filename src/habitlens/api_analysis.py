@@ -14,6 +14,7 @@ from habitlens.agent.tools import call_tool
 from habitlens.api_agent import ConnectionDep
 from habitlens.ml.associations import Rule, association_rules
 from habitlens.ml.dataset import load_days
+from habitlens.ml.insights import Insight, insights
 from habitlens.ml.predict import Outlook, load_sleep, outlook
 
 router = APIRouter(prefix="/analysis", tags=["analysis"])
@@ -127,3 +128,9 @@ def associations(connection: ConnectionDep, limit: int = 20) -> list[Rule]:
 def next_day(connection: ConnectionDep) -> Outlook:
     """Son takip edilen günden sonraki gün için olasılıklar ve modelin güvenilirliği."""
     return outlook(load_days(connection), load_sleep(connection))
+
+
+@router.get("/insights")
+def highlights(connection: ConnectionDep) -> list[Insight]:
+    """Şansla açıklanamayacak kadar güçlü ve önemsenecek kadar büyük örüntüler."""
+    return insights(load_days(connection), load_sleep(connection))
