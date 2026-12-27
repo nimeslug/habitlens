@@ -5,7 +5,15 @@ import pytest
 
 from habitlens.demo import load_demo
 from habitlens.ml.dataset import DayMatrix, load_days
-from habitlens.ml.predict import FEATURES, Features, evaluate, forecast, load_sleep
+from habitlens.ml.predict import (
+    FEATURES,
+    Features,
+    evaluate,
+    forecast,
+    load_sleep,
+    outlook,
+    reliability,
+)
 from tests.test_views import EXAMPLE
 
 NAN = np.nan
@@ -109,6 +117,28 @@ def test_forecast_for_the_next_day_explains_itself():
     assert gym.probability > 0.8  # pazartesi hep yapılıyor
     assert gym.average == pytest.approx(3 / 7, abs=0.001)
     assert gym.factors[0].factor == "weekday" and gym.factors[0].effect > 0
+    assert gym.factors[0].value == 0  # pazartesi
+    yesterday = next(f for f in gym.factors if f.factor == "yesterday")
+    assert yesterday.value == 0  # pazar yapılmadı
+
+
+def test_outlook_puts_reliable_habits_first():
+    rng = np.random.default_rng(3)
+    coin = list((rng.random(12 * 7) < 0.5).astype(float))
+    result = outlook(matrix({"coin": coin, "gym": weekly_pattern(12)}), {})
+
+    assert result.date == START + dt.timedelta(days=12 * 7)
+    assert [h.habit for h in result.habits] == ["gym", "coin"]
+    assert result.habits[0].reliability == "good"
+    assert result.habits[1].reliability == "none"
+    assert len(result.habits[0].factors) == 2
+
+
+def test_reliability_levels():
+    assert reliability(0.25) == "good"
+    assert reliability(0.05) == "weak"
+    assert reliability(-0.1) == "none"
+    assert reliability(None) == "unknown"
 
 
 def test_forecast_skips_habits_no_longer_tracked():

@@ -228,6 +228,7 @@ FACTOR_GROUPS = {  # özellik -> açıklamadaki grup
 class Factor:
     factor: str  # "yesterday", "last_7_days", "yesterday_overall", "sleep", "weekday"
     effect: float  # log-odds katkısı; + olasılığı artırır, - azaltır
+    value: float | None  # dün 1/0, oranlar 0-1, haftanın günü 0=pazartesi; None: bilinmiyor
 
 
 @dataclass
@@ -253,7 +254,20 @@ def explain(model: Pipeline, x: np.ndarray) -> list[Factor]:
     for name, coefficient, value in zip(FEATURES, regression.coef_[0], z, strict=True):
         group = FACTOR_GROUPS[name]
         totals[group] = totals.get(group, 0.0) + float(coefficient * value)
-    factors = [Factor(group, round(effect, 3)) for group, effect in totals.items()]
+
+    def raw(name: str) -> float | None:
+        value = x[FEATURES.index(name)]
+        return None if np.isnan(value) else round(float(value), 3)
+
+    weekday = [x[FEATURES.index(day)] for day in WEEKDAYS]
+    values = {
+        "yesterday": raw("yesterday"),
+        "last_7_days": raw("last_7_days"),
+        "yesterday_overall": raw("yesterday_overall"),
+        "sleep": None,  # grup (kısa/orta/uzun) sayı değil; açıklamada etkisi yeterli
+        "weekday": float(np.argmax(weekday)),
+    }
+    factors = [Factor(g, round(effect, 3), values[g]) for g, effect in totals.items()]
     return sorted(factors, key=lambda f: abs(f.effect), reverse=True)
 
 
@@ -287,6 +301,66 @@ def forecast(
             )
         )
     return sorted(results, key=lambda f: f.probability, reverse=True)
+
+
+# --- Analiz sayfası için: tahmin + o alışkanlıkta modelin güvenilirliği ------------
+
+GOOD_SKILL = 0.10  # ortalamadan en az %10 iyi: "güvenilir"
+WEAK_SKILL = 0.02  # %2-10: "zayıf"; altı: tahmin edilemiyor
+
+
+def reliability(skill: float | None) -> str:
+    if skill is None:
+        return "unknown"  # değerlendirmeye yetecek geçmiş yok
+    return "good" if skill >= GOOD_SKILL else "weak" if skill >= WEAK_SKILL else "none"
+
+
+@dataclass
+class HabitOutlook:
+    habit: str
+    name: str
+    probability: float
+    average: float
+    factors: list[Factor]  # en etkili iki faktör
+    skill: float | None  # değerlendirmedeki beceri
+    reliability: str  # "good", "weak", "none", "unknown"
+
+
+@dataclass
+class Outlook:
+    date: dt.date | None  # tahmin edilen gün
+    skill: float  # bütün alışkanlıklarda modelin ortalamaya göre becerisi
+    tested_days: int
+    habits: list[HabitOutlook]
+
+
+def outlook(matrix: DayMatrix, sleep: dict[dt.date, str]) -> Outlook:
+    evaluation = evaluate(matrix, sleep)
+    skills = {r.habit: r.skill for r in evaluation.habits}
+    order = {"good": 0, "weak": 1, "unknown": 2, "none": 3}
+    habits = [
+        HabitOutlook(
+            f.habit,
+            f.name,
+            f.probability,
+            f.average,
+            f.factors[:2],
+            skills.get(f.habit),
+            reliability(skills.get(f.habit)),
+        )
+        for f in forecast(matrix, sleep)
+    ]
+    habits.sort(key=lambda h: (order[h.reliability], -h.probability))
+    return Outlook(
+        forecast_date(matrix),
+        evaluation.overall.skill,
+        evaluation.overall.days,
+        habits,
+    )
+
+
+def forecast_date(matrix: DayMatrix) -> dt.date | None:
+    return matrix.dates[-1] + dt.timedelta(days=1) if matrix.dates else None
 
 
 def main() -> None:

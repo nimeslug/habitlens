@@ -70,3 +70,13 @@ def test_associations_list_each_pair_once(client):
     assert len(pairs) == len(set(pairs))
     for rule in rules:
         assert rule["lift"] == pytest.approx(rule["confidence"] / rule["base_rate"], abs=0.01)
+
+
+def test_forecast_is_for_the_day_after_the_last_tracked_day(client):
+    result = client.get("/analysis/forecast").json()
+
+    assert result["date"] == "2026-04-01"  # demo: Ocak-Mart
+    assert {h["reliability"] for h in result["habits"]} <= {"good", "weak", "none", "unknown"}
+    for habit in result["habits"]:
+        assert 0 <= habit["probability"] <= 1
+        assert len(habit["factors"]) == 2

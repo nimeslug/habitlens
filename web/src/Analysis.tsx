@@ -2,8 +2,11 @@ import {
   type Analysis,
   type AssociationRule,
   type DayView,
+  type Factor,
   fetchAnalysis,
+  type HabitOutlook,
   type Night,
+  type Outlook,
   type SleepEffect,
   type Streak,
   type TrendPoint,
@@ -66,14 +69,18 @@ function Sections({ data }: { data: Analysis }) {
         </p>
         <Associations rules={data.associations} />
       </section>
+      <section>
+        <h3>Yarın için tahmin</h3>
+        <Forecast outlook={data.outlook} />
+      </section>
     </>
   )
 }
 
 // --- Takvim ısı haritası -------------------------------------------------------
 
-// Sıralı mavi rampa: açık = az, koyu = çok (5 kademe).
-const RAMP = ['var(--seq-100)', 'var(--seq-250)', 'var(--seq-400)', 'var(--seq-550)', 'var(--seq-700)']
+// Sıralı yeşil rampa: açık = az, koyu = çok (5 kademe).
+const RAMP = ['var(--seq-1)', 'var(--seq-2)', 'var(--seq-3)', 'var(--seq-4)', 'var(--seq-5)']
 
 function cellStyle(day: DayView): { className: string; fill?: string; label: string } {
   if (day.tracking === 'untracked') return { className: 'untracked', label: 'takip edilmedi' }
@@ -360,5 +367,90 @@ function Associations({ rules }: { rules: AssociationRule[] }) {
         ))}
       </tbody>
     </table>
+  )
+}
+
+// --- Bir sonraki gün tahmini ------------------------------------------------------
+
+const DAY_NAMES = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar']
+const pct = (x: number) => `%${Math.round(x * 100)}`
+
+function factorText(f: Factor): string {
+  switch (f.factor) {
+    case 'yesterday':
+      return f.value === null ? 'dün bilinmiyor' : f.value === 1 ? 'dün yapıldı' : 'dün yapılmadı'
+    case 'last_7_days':
+      return f.value === null ? 'son 7 gün bilinmiyor' : `son 7 gün ${pct(f.value)}`
+    case 'yesterday_overall':
+      return f.value === null ? 'dünkü tempo bilinmiyor' : `dünkü genel tempo ${pct(f.value)}`
+    case 'sleep':
+      return 'uyku'
+    case 'weekday':
+      return DAY_NAMES[f.value ?? 0]
+  }
+}
+
+const GROUPS: { reliability: HabitOutlook['reliability']; title: string }[] = [
+  { reliability: 'good', title: 'Güvenilir tahminler' },
+  { reliability: 'weak', title: 'Zayıf tahminler' },
+  { reliability: 'unknown', title: 'Henüz test edilemeyenler (az geçmiş)' },
+  { reliability: 'none', title: 'Tahmin edilemeyenler: model, genel orandan iyi değil' },
+]
+
+function longDate(iso: string): string {
+  const [year, month, day] = iso.split('-').map(Number)
+  return `${day} ${monthName(year, month)}`
+}
+
+function Forecast({ outlook }: { outlook: Outlook }) {
+  if (!outlook.date || outlook.habits.length === 0) {
+    return <p>Tahmin için yeterli geçmiş yok.</p>
+  }
+  return (
+    <>
+      <p className="caption">
+        {longDate(outlook.date)} için her alışkanlığın yapılma olasılığı; çizgi o alışkanlığın genel
+        oranı. Model her ayı sadece önceki aylarla eğitilerek test edildi: {outlook.tested_days} günde{' '}
+        {outlook.skill > 0
+          ? `genel orana göre ${pct(outlook.skill)} daha iyi tahmin etti.`
+          : 'genel orandan daha iyi tahmin edemedi.'}{' '}
+        Bu bir tahmin, yapman gereken bir şey değil.
+      </p>
+      {GROUPS.map(({ reliability, title }) => {
+        const habits = outlook.habits.filter((h) => h.reliability === reliability)
+        if (habits.length === 0) return null
+        return (
+          <div key={reliability} className={`bars outlook ${reliability}`}>
+            <h4>{title}</h4>
+            {habits.map((h) => (
+              <div className="bar-row" key={h.habit}>
+                <span className="bar-label">{h.name}</span>
+                <span
+                  className="bar-track"
+                  title={h.skill === null ? undefined : `Test becerisi: ${pct(h.skill)}`}
+                >
+                  <span className="bar" style={{ width: `${h.probability * 100}%` }} />
+                  <span className="average" style={{ left: `${h.average * 100}%` }} />
+                </span>
+                <span className="bar-value">
+                  {pct(h.probability)} · genelde {pct(h.average)}
+                </span>
+                <span className="factors">
+                  {h.factors.map((f) => (
+                    <span
+                      key={f.factor}
+                      className={f.effect >= 0 ? 'more' : 'less'}
+                      title={f.effect >= 0 ? 'olasılığı artırıyor' : 'olasılığı azaltıyor'}
+                    >
+                      {factorText(f)} {f.effect >= 0 ? '↑' : '↓'}
+                    </span>
+                  ))}
+                </span>
+              </div>
+            ))}
+          </div>
+        )
+      })}
+    </>
   )
 }

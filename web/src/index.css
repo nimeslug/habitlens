@@ -399,3 +399,49 @@ form.upload {
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
 }
+
+/* Yarın için tahmin: olasılık çubuğu, genel oran çizgisi, en etkili faktörler */
+.outlook h4 {
+  margin: 1rem 0 0.4rem;
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.outlook .bar-row {
+  grid-template-columns: 11rem 1fr 9rem;
+  row-gap: 2px;
+  margin-bottom: 10px;
+}
+
+.outlook .bar-track {
+  background: var(--grid); /* 0-%100 ölçeği görünsün */
+  border-radius: 0 4px 4px 0;
+}
+
+.outlook.none .bar,
+.outlook.unknown .bar {
+  background: var(--neutral);
+}
+
+.outlook .average {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  border-left: 2px solid #1f2328;
+}
+
+.outlook .factors {
+  grid-column: 2 / 4; /* çubuğun altında, ikinci satır */
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.6rem;
+  white-space: nowrap;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
+.outlook .factors .more::first-letter,
+.outlook .factors .less::first-letter {
+  text-transform: uppercase;
+}

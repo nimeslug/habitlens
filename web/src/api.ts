@@ -131,6 +131,30 @@ export interface AssociationRule {
   q_value: number // çoklu test düzeltmesinden sonra
 }
 
+// Bir sonraki gün tahmini (lojistik regresyon); faktör etkisi log-odds.
+export interface Factor {
+  factor: 'yesterday' | 'last_7_days' | 'yesterday_overall' | 'sleep' | 'weekday'
+  effect: number // + olasılığı artırır, - azaltır
+  value: number | null // dün 1/0, oranlar 0-1, haftanın günü 0 = pazartesi
+}
+
+export interface HabitOutlook {
+  habit: string
+  name: string
+  probability: number
+  average: number // genel yapılma oranı
+  factors: Factor[]
+  skill: number | null // ortalamaya göre beceri (geçmiş aylarda test edildi)
+  reliability: 'good' | 'weak' | 'none' | 'unknown'
+}
+
+export interface Outlook {
+  date: string | null
+  skill: number
+  tested_days: number
+  habits: HabitOutlook[]
+}
+
 export interface Analysis {
   days: DayView[]
   trends: TrendPoint[]
@@ -138,6 +162,7 @@ export interface Analysis {
   streaks: Streak[]
   effects: SleepEffect[]
   associations: AssociationRule[]
+  outlook: Outlook
 }
 
 // Hata cevabındaki açıklamayı (FastAPI: {"detail": ...}) kullanıcıya gösterilecek metne çevirir.
@@ -234,13 +259,14 @@ export function askAgent(question: string): Promise<AgentAnswer> {
 
 // Analiz sayfasının bütün verisi; istekler aynı anda gönderilir.
 export async function fetchAnalysis(): Promise<Analysis> {
-  const [days, trends, sleep, streaks, effects, associations] = await Promise.all([
+  const [days, trends, sleep, streaks, effects, associations, outlook] = await Promise.all([
     getJson<DayView[]>('/analysis/days'),
     getJson<TrendPoint[]>('/analysis/trends'),
     getJson<Night[]>('/analysis/sleep'),
     getJson<Streak[]>('/analysis/streaks'),
     getJson<SleepEffect[]>('/analysis/sleep-effects'),
     getJson<AssociationRule[]>('/analysis/associations'),
+    getJson<Outlook>('/analysis/forecast'),
   ])
-  return { days, trends, sleep, streaks, effects, associations }
+  return { days, trends, sleep, streaks, effects, associations, outlook }
 }
