@@ -46,12 +46,29 @@ class MarkError:
     truth: str
     predicted: str
     ink: float
+    label: str = ""  # satırın kağıttaki adı
+
+
+@dataclass(frozen=True)
+class CellInk:
+    """Karşılaştırılan her hücre: hata analizinde eşiklerin nereye düştüğünü görmek için."""
+
+    truth: str
+    predicted: str
+    ink: float
 
 
 @dataclass
 class MarkEvaluation:
     confusion: dict[tuple[str, str], int] = field(default_factory=dict)  # (gerçek, tahmin)
     errors: list[MarkError] = field(default_factory=list)
+    inks: list[CellInk] = field(default_factory=list)
+
+    def merge(self, other: "MarkEvaluation") -> None:
+        for key, value in other.confusion.items():
+            self.confusion[key] = self.confusion.get(key, 0) + value
+        self.errors += other.errors
+        self.inks += other.inks
 
     def count(self, truth: str, predicted: str) -> int:
         return self.confusion.get((truth, predicted), 0)
@@ -97,9 +114,10 @@ def compare_marks(sheet: MonthSheet, readings: list[CellReading]) -> MarkEvaluat
             reading = predicted[(row.row_number, day)]
             key = (truth, reading.mark)
             result.confusion[key] = result.confusion.get(key, 0) + 1
+            result.inks.append(CellInk(truth, reading.mark, reading.ink))
             if reading.mark != truth:
                 result.errors.append(
-                    MarkError(row.row_number, day, truth, reading.mark, reading.ink)
+                    MarkError(row.row_number, day, truth, reading.mark, reading.ink, row.label)
                 )
     return result
 
@@ -119,6 +137,14 @@ class SleepEvaluation:
     below_mismatch: int = 0  # biri "<5", diğeri saat
     missed: int = 0  # kağıtta var, okuyucu bulamadı
     extra: int = 0  # okuyucu buldu, kağıtta yok
+
+    def merge(self, other: "SleepEvaluation") -> None:
+        self.differences += other.differences
+        self.both_below += other.both_below
+        self.errors += other.errors
+        self.below_mismatch += other.below_mismatch
+        self.missed += other.missed
+        self.extra += other.extra
 
     @property
     def mae(self) -> float:
@@ -203,52 +229,76 @@ RECTIFIED_DIR = Path("data/private/rectified")
 OUTPUT_DIR = Path("data/private/eval")
 
 
+class Skipped(Exception):
+    """Bu ay değerlendirilemedi (fotoğraf yok, CSV bozuk, tablo bulunamadı)."""
+
+
+@dataclass
+class MonthEvaluation:
+    month: str  # "2026-02"
+    marks: MarkEvaluation
+    sleep: SleepEvaluation
+
+
+def load_month(sheet_path: Path, rectified_dir: Path):
+    """Elle aktarılmış CSV, düzleştirilmiş fotoğraf, ızgara ve uyku noktaları."""
+    month = sheet_path.stem
+    dashboard_path = rectified_dir / f"{month}_dashboard.png"
+    sleep_path = rectified_dir / f"{month}_sleep.png"
+    if not dashboard_path.exists() or not sleep_path.exists():
+        raise Skipped(f"{month}: düzleştirilmiş fotoğraf yok")
+    year, month_number = month_from_filename(sheet_path)
+    try:
+        sheet = parse_sheet_csv(sheet_path.read_text(encoding="utf-8-sig"), year, month_number)
+    except SheetFormatError as error:
+        raise Skipped(f"{month}: CSV okunamadı: {error}") from error
+    dashboard, sleep_image = load_image(dashboard_path), load_image(sleep_path)
+    try:
+        grid = dashboard_grid(dashboard)
+        dots = read_sleep(sleep_image, sleep_grid(sleep_image), len(sheet.days))
+    except GridError as error:
+        raise Skipped(f"{month}: {error}") from error
+    return sheet, dashboard, grid, dots
+
+
+def evaluate_month(sheet_path: Path, rectified_dir: Path = RECTIFIED_DIR) -> MonthEvaluation:
+    sheet, dashboard, grid, dots = load_month(sheet_path, rectified_dir)
+    marks = compare_marks(sheet, read_marks(dashboard, grid, len(sheet.days)))
+    return MonthEvaluation(sheet_path.stem, marks, compare_sleep(sheet, dots))
+
+
+def evaluate_all(
+    sheets_dir: Path = SHEETS_DIR, rectified_dir: Path = RECTIFIED_DIR
+) -> tuple[list[MonthEvaluation], list[str]]:
+    """Elle aktarılmış bütün aylar; değerlendirilemeyenler sebebiyle ayrıca döner."""
+    results, skipped = [], []
+    for sheet_path in sorted(sheets_dir.glob("*.csv")):
+        try:
+            results.append(evaluate_month(sheet_path, rectified_dir))
+        except Skipped as reason:
+            skipped.append(str(reason))
+    return results, skipped
+
+
 def main() -> int:
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     all_marks, all_sleep = MarkEvaluation(), SleepEvaluation()
-    evaluated = 0
-    for sheet_path in sorted(SHEETS_DIR.glob("*.csv")):
-        month = sheet_path.stem
-        dashboard_path = RECTIFIED_DIR / f"{month}_dashboard.png"
-        sleep_path = RECTIFIED_DIR / f"{month}_sleep.png"
-        if not dashboard_path.exists():
-            print(f"\n{month}: düzleştirilmiş fotoğraf yok, atlandı")
-            continue
-        year, month_number = month_from_filename(sheet_path)
-        try:
-            sheet = parse_sheet_csv(sheet_path.read_text(encoding="utf-8-sig"), year, month_number)
-        except SheetFormatError as error:
-            print(f"\n{month}: CSV okunamadı: {error}")
-            continue
-        n_days = len(sheet.days)
+    results, skipped = evaluate_all()
+    for reason in skipped:
+        print(f"\n{reason}, atlandı")
+    for result in results:
+        print_report(result.month, result.marks, result.sleep)
+        _, dashboard, grid, _ = load_month(SHEETS_DIR / f"{result.month}.csv", RECTIFIED_DIR)
+        save_image(
+            OUTPUT_DIR / f"{result.month}.png", draw_errors(dashboard, grid, result.marks.errors)
+        )
+        all_marks.merge(result.marks)
+        all_sleep.merge(result.sleep)
 
-        dashboard, sleep_image = load_image(dashboard_path), load_image(sleep_path)
-        try:
-            grid = dashboard_grid(dashboard)
-            dots = read_sleep(sleep_image, sleep_grid(sleep_image), n_days)
-        except GridError as error:
-            print(f"\n{month}: {error}")
-            continue
-        marks = compare_marks(sheet, read_marks(dashboard, grid, n_days))
-        sleep = compare_sleep(sheet, dots)
-
-        print_report(month, marks, sleep)
-        save_image(OUTPUT_DIR / f"{month}.png", draw_errors(dashboard, grid, marks.errors))
-        evaluated += 1
-
-        for key, value in marks.confusion.items():
-            all_marks.confusion[key] = all_marks.confusion.get(key, 0) + value
-        all_marks.errors += marks.errors
-        all_sleep.differences += sleep.differences
-        all_sleep.both_below += sleep.both_below
-        all_sleep.below_mismatch += sleep.below_mismatch
-        all_sleep.missed += sleep.missed
-        all_sleep.extra += sleep.extra
-
-    if not evaluated:
+    if not results:
         print(f"Karşılaştırılacak ay yok: {SHEETS_DIR} ve {RECTIFIED_DIR} dosyalarına bak")
         return 2
-    print(f"\n=== TOPLAM ({evaluated} ay) ===")
+    print(f"\n=== TOPLAM ({len(results)} ay) ===")
     print(
         f"X: {all_marks.total} hücre | kapsama {all_marks.coverage:.1%} | "
         f"doğruluk {all_marks.accuracy:.1%} | hata {len(all_marks.errors)}"

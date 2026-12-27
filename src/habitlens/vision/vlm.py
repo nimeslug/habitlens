@@ -168,9 +168,7 @@ def main() -> None:
             ("kural", rule, rule_seconds),
             (model, model_eval, model_seconds),
         ]:
-            for key, value in evaluation.confusion.items():
-                totals[reader].confusion[key] = totals[reader].confusion.get(key, 0) + value
-            totals[reader].errors += evaluation.errors
+            totals[reader].merge(evaluation)
             seconds[reader] += took
         details.append(
             {

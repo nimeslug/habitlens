@@ -474,3 +474,124 @@ form.upload {
 .insights .idea {
   color: var(--text-secondary);
 }
+
+/* Hata analizi */
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+  gap: 0.75rem;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  padding: 0.75rem;
+  background: white;
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+}
+
+.tile-value {
+  font-size: 1.6rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.tile-name {
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.tile-note {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+table.confusion {
+  width: auto;
+}
+
+table.confusion td.wrong {
+  background: #fde2e2;
+  font-weight: 600;
+}
+
+table.confusion td.unsure {
+  background: #f1f1f1;
+}
+
+figure.ink {
+  margin: 0.75rem 0;
+}
+
+figure.ink figcaption {
+  font-size: 0.9rem;
+  margin-bottom: 0.25rem;
+}
+
+figure.ink svg {
+  width: 100%;
+  max-width: 640px;
+  display: block;
+}
+
+.viz svg .band {
+  fill: #f1f1f1;
+}
+
+.viz svg .bar-done {
+  fill: var(--series-1);
+}
+
+.viz svg .bar-not_done {
+  fill: #9a9a9a;
+}
+
+.viz svg .bar-unsure {
+  fill: #cfcfcf;
+}
+
+.viz svg .bar-wrong {
+  fill: var(--less);
+}
+
+.viz svg .threshold {
+  stroke: #1f2328;
+  stroke-dasharray: 3 3;
+}
+
+.viz svg .baseline {
+  stroke: var(--text-secondary);
+}
+
+.error-cells {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: 0.75rem;
+}
+
+figure.error-cell {
+  margin: 0;
+  background: white;
+  border: 1px solid #d0d7de;
+  border-radius: 6px;
+  padding: 0.5rem;
+}
+
+figure.error-cell img {
+  width: 100%;
+  image-rendering: pixelated;
+  display: block;
+  margin-bottom: 0.4rem;
+}
+
+figure.error-cell figcaption {
+  display: flex;
+  flex-direction: column;
+  font-size: 0.8rem;
+  gap: 0.1rem;
+}
+
+figure.error-cell figcaption span {
+  color: var(--text-secondary);
+}

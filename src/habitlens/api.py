@@ -15,6 +15,7 @@ from sqlalchemy import func, select, text
 from habitlens.api_agent import router as agent_router
 from habitlens.api_analysis import router as analysis_router
 from habitlens.api_drafts import router as drafts_router
+from habitlens.api_errors import router as errors_router
 from habitlens.deps import SessionDep
 from habitlens.models import Day, Month
 
@@ -22,6 +23,7 @@ app = FastAPI(title="HabitLens", version="0.1.0")
 app.include_router(drafts_router)
 app.include_router(agent_router)
 app.include_router(analysis_router)
+app.include_router(errors_router)
 
 
 class Health(BaseModel):

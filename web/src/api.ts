@@ -287,3 +287,59 @@ export async function fetchAnalysis(): Promise<Analysis> {
   ])
   return { days, trends, sleep, streaks, effects, associations, outlook, insights }
 }
+
+// --- Hata analizi -------------------------------------------------------------------
+
+export type Mark = 'done' | 'not_done' | 'uncertain'
+
+export interface CellInk {
+  truth: Mark
+  predicted: Mark
+  ink: number // hücredeki mürekkep oranı
+}
+
+export interface CellError {
+  row: number
+  label: string
+  day: number
+  truth: Mark
+  predicted: Mark
+  ink: number
+}
+
+export interface ReaderScore {
+  month: string // "2026-02" ya da toplam için "all"
+  cells: number
+  coverage: number
+  accuracy: number
+  precision: number
+  recall: number
+  confusion: { truth: Mark; predicted: Mark; count: number }[]
+  errors: CellError[]
+  sleep_compared: number
+  sleep_mae: number
+  sleep_bias: number
+  sleep_close_enough: number
+  sleep_below_agree: number
+  sleep_below_mismatch: number
+  sleep_missed: number
+  sleep_extra: number
+  sleep_errors: { day: number; truth: string; predicted: string }[]
+}
+
+export interface ReaderReport {
+  months: ReaderScore[]
+  total: ReaderScore | null
+  skipped: string[]
+  inks: CellInk[]
+  not_done_below: number
+  done_from: number
+}
+
+export function fetchReaderReport(): Promise<ReaderReport> {
+  return getJson('/errors/reader')
+}
+
+export function cellImageUrl(month: string, row: number, day: number): string {
+  return `/api/errors/reader/${month}/cells/${row}/${day}`
+}
