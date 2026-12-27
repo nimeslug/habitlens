@@ -98,7 +98,7 @@ python -m habitlens.vision.vlm 2026-02 2026-07 2026-11
 
 ## Tech stack
 
-Python 3.12 · OpenCV · NumPy · PostgreSQL 17 + pgvector · SQLAlchemy 2 · Alembic ·
+Python 3.12 · OpenCV · NumPy · scikit-learn · PostgreSQL 17 + pgvector · SQLAlchemy 2 · Alembic ·
 FastAPI · React 19 · TypeScript · Vite · Vitest · Docker Compose · GitHub Actions ·
 pytest · Ruff · pre-commit
 
@@ -109,6 +109,7 @@ src/habitlens/
   vision/        photo reader: rectify, grid, marks, sleep chart, drafts, evaluation
   domain/        pure logic: label normalization, CNF definitions, sheet CSV, sleep
   sql/views/     analysis views
+  ml/            association rules, next-day prediction, day clustering
   api.py         FastAPI app (months, completion)
   api_drafts.py  draft review endpoints
 web/             React review and analysis UI
@@ -231,6 +232,71 @@ python -m habitlens.rag index --demo
 python -m habitlens.agent.evaluate --repeats 3
 ```
 
+## Machine learning on my own data
+
+About 330 tracked days, January–November 2026. Each method is checked against a
+baseline or a null model, and every result below is from my real data (aggregates only).
+Commands print the details locally; nothing leaves the machine.
+
+### Habits done together
+
+Association rules (lift = how much more often B happens on days with A than expected),
+tested with Fisher's exact test and Benjamini–Hochberg FDR control (q < 0.1).
+
+The first version found **14** pairs. Many of them involved habits that were tracked in
+the same months: if a month went well, everything went up together, and pooled over the
+year that looks like an association (Simpson's paradox, with the month as confounder).
+Comparing days **within each month** with a Cochran–Mantel–Haenszel test left **5**
+pairs. The strongest pooled rule (lift 2.6) disappeared; one rule got stronger once the
+month effect no longer hid it (1.53 → 1.65).
+
+```powershell
+python -m habitlens.ml.associations --pooled   # classic, months mixed
+python -m habitlens.ml.associations            # within months (default)
+```
+
+### Predicting the next day
+
+One logistic regression per habit. Features use only what is known that morning:
+yesterday, the last 7 days, yesterday's overall completion, last night's sleep and the
+weekday. Evaluation is rolling-origin: each month is predicted by a model trained only
+on the months before it, as in real use. A random split would leak the future.
+
+| Brier score (lower is better), 2,425 predictions | |
+|---|---|
+| Same probability every day (training average) | 0.195 |
+| Last 7 days' rate | 0.187 |
+| **Model** | **0.168** (13.5% better than the average) |
+
+Per habit, skill ranges from about −1% to +42%: habits with a weekly rhythm are
+predictable, others are not with these features. The web UI groups forecasts by this
+measured reliability and shows the two factors that moved each prediction most
+(coefficient × standardized value: exact for a linear model).
+
+- **Regularization.** With 50–300 days per habit the first model overfit: on the random
+  demo data it was 17% *worse* than the average. Stronger L2 (`alpha=10`) cut that to 5%.
+- **A negative result, kept.** Weighting recent days more (60-day half-life) improved
+  the score only from 0.168 to 0.166. The rule, set before looking, was to adopt it only
+  if clearly better, so the simpler model stayed.
+
+```powershell
+python -m habitlens.ml.predict [--half-life 60]
+```
+
+### Day types: none found
+
+k-means on daily vectors (habits tracked on at least 70% of days, overall completion,
+sleep). Silhouette was 0.19–0.22 for every k from 2 to 6, rising slowly with k, and
+twenty runs with different seeds agreed poorly (adjusted Rand index 0.31). k-means
+always returns clusters, even on coin flips; these measures say the days vary along a
+continuum instead of falling into distinct types. So the clusters are not shown in the
+UI. Two safeguards in the code: clusters smaller than 5% of the days are not allowed
+(on 0/1 data they inflate the silhouette), and the stability check above.
+
+```powershell
+python -m habitlens.ml.cluster
+```
+
 ## Roadmap
 
 - [x] Database schema, habit definitions, CSV import
@@ -241,4 +307,6 @@ python -m habitlens.agent.evaluate --repeats 3
 - [x] Agent in the web UI
 - [x] RAG over the monthly notes with pgvector
 - [x] Rule-based reader compared with a vision language model
+- [x] Upload page and analysis dashboard
+- [x] Machine learning: association rules, next-day prediction, day clustering
 - [ ] Learned cell and sleep classifiers, compared with the rule-based reader
