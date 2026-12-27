@@ -124,8 +124,9 @@ export interface AssociationRule {
   days: number // ikisinin de takip edildiği gün
   habit_days: number // ilk alışkanlığın yapıldığı gün
   confidence: number // P(then | habit)
-  base_rate: number // P(then)
-  lift: number
+  base_rate: number // bağımsız olsaydı beklenen oran (ay içinde hesaplanır)
+  lift: number // confidence / base_rate
+  pooled_lift: number // ayları ayırmadan klasik lift
   p_value: number
   q_value: number // çoklu test düzeltmesinden sonra
 }

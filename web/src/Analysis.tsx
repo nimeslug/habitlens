@@ -59,8 +59,10 @@ function Sections({ data }: { data: Analysis }) {
       <section>
         <h3>Birlikte yapılan alışkanlıklar</h3>
         <p className="caption">
-          Aynı gün birlikte (ya da birbirinin yerine) yapılanlar. Sadece şansla açıklanamayacak
-          kadar güçlü olanlar gösteriliyor (Fisher testi, çoklu test düzeltmesiyle q &lt; 0,1).
+          Aynı gün birlikte (ya da birbirinin yerine) yapılanlar. Karşılaştırma her ayın kendi
+          içinde yapılır; böylece "o ay her şey iyi gitti" etkisi ilişki sanılmaz. Sadece şansla
+          açıklanamayacak kadar güçlü olanlar gösteriliyor (CMH testi, çoklu test düzeltmesiyle
+          q &lt; 0,1).
         </p>
         <Associations rules={data.associations} />
       </section>
@@ -324,6 +326,10 @@ function SleepEffects({ effects }: { effects: SleepEffect[] }) {
 
 // --- Birliktelik kuralları ------------------------------------------------------
 
+// Türkçe yazım: 1,50
+const times = (x: number) =>
+  x.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
 function Associations({ rules }: { rules: AssociationRule[] }) {
   if (rules.length === 0) {
     return <p>Şansla açıklanamayacak kadar güçlü bir birliktelik bulunamadı.</p>
@@ -335,18 +341,21 @@ function Associations({ rules }: { rules: AssociationRule[] }) {
           <th>Şu yapılan günlerde…</th>
           <th>…bu</th>
           <th className="number">Oran</th>
-          <th className="number">Normalde</th>
+          <th className="number">Beklenen</th>
           <th className="number">Kat</th>
         </tr>
       </thead>
       <tbody>
         {rules.map((r) => (
-          <tr key={`${r.habit}-${r.then}`} title={`${r.days} gün, q = ${r.q_value.toPrecision(2)}`}>
+          <tr
+            key={`${r.habit}-${r.then}`}
+            title={`${r.days} gün · ayları ayırmadan ×${times(r.pooled_lift)} · q = ${r.q_value.toPrecision(2)}`}
+          >
             <td>{r.name}</td>
             <td>{r.then_name}</td>
             <td className="number">%{Math.round(r.confidence * 100)}</td>
             <td className="number">%{Math.round(r.base_rate * 100)}</td>
-            <td className="number">×{r.lift.toFixed(2)}</td>
+            <td className="number">×{times(r.lift)}</td>
           </tr>
         ))}
       </tbody>

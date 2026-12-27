@@ -108,7 +108,7 @@ def sleep_effects(connection: ConnectionDep) -> list[dict]:
 
 
 @router.get("/associations")
-def associations(connection: ConnectionDep, limit: int = 10) -> list[Rule]:
+def associations(connection: ConnectionDep, limit: int = 20) -> list[Rule]:
     """Aynı gün birlikte (ya da birbirinin yerine) yapılan alışkanlıklar.
 
     A->B ile B->A aynı lift'e sahip; her çiftin sadece güçlü yönü gösterilir.
